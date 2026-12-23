@@ -23,6 +23,8 @@ Download `OSysDoc-Setup-0.9.0-beta.exe` from [Releases](../../releases) and run 
 
 The setup file is not digitally signed, so Windows SmartScreen may warn you. Choose *More info*, then *Run anyway*, only if you downloaded it from this page.
 
+To uninstall, open Windows *Settings > Apps > Installed apps* and remove OSysDoc. Backups and reports in the `Kayitlar` folder are kept; delete that folder by hand if you do not need them.
+
 ## Privacy
 
 OSysDoc sends no data about you or your computer to its developer. It goes online only to test the connection, compare the clock with `time.windows.com` and ask Microsoft for newer drivers. Reports and backups stay in the `Kayitlar` folder next to the program.
@@ -36,6 +38,14 @@ powershell -ExecutionPolicy Bypass -File kurulum\derle.ps1
 ```
 
 The setup file is written to the `cikti` folder.
+
+## Code signing policy
+
+Releases are **not signed yet**. We are applying for free code signing by [SignPath.io](https://about.signpath.io/) with a certificate from [SignPath Foundation](https://signpath.org/). Until this section says otherwise, OSysDoc files carry no signature.
+
+- Author, reviewer and approver: [jack0356](https://github.com/jack0356)
+- Every setup file is built from the source in this repository by [GitHub Actions](../../actions).
+- What the program sends over the network is listed under [Privacy](#privacy).
 
 ## Add a language
 
