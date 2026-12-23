@@ -1,0 +1,478 @@
+﻿[
+ {
+  "Id": "Reklam",
+  "Ad": "Reklam kimliği ve kişiye özel içerik",
+  "Bulgu": "Uygulamalar ilgi alanına göre reklam gösterebiliyor.",
+  "Degerler": [
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo",
+    "Ad": "Enabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Privacy",
+    "Ad": "TailoredExperiencesWithDiagnosticDataEnabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Control Panel\\International\\User Profile",
+    "Ad": "HttpAcceptLanguageOptOut",
+    "Deger": 1
+   }
+  ]
+ },
+ {
+  "Id": "Tanilama",
+  "Ad": "İsteğe bağlı tanılama verisi",
+  "Bulgu": "Microsoft'a zorunlu olandan fazla kullanım verisi gidiyor ve geri bildirim soruluyor.",
+  "Degerler": [
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\DataCollection",
+    "Ad": "AllowTelemetry",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Siuf\\Rules",
+    "Ad": "NumberOfSIUFInPeriod",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection",
+    "Ad": "DoNotShowFeedbackNotifications",
+    "Deger": 1
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Windows\\AppCompat",
+    "Ad": "AITEnable",
+    "Deger": 0
+   }
+  ]
+ },
+ {
+  "Id": "Yazma",
+  "Ad": "Yazma, el yazısı ve konuşma verisi",
+  "Bulgu": "Yazdıkların ve söylediklerin tanımayı geliştirmek için toplanabiliyor. Kapatınca çevrimiçi dikte de kapanır.",
+  "Degerler": [
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Speech_OneCore\\Settings\\OnlineSpeechPrivacy",
+    "Ad": "HasAccepted",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Input\\TIPC",
+    "Ad": "Enabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\InputPersonalization",
+    "Ad": "RestrictImplicitInkCollection",
+    "Deger": 1
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\InputPersonalization",
+    "Ad": "RestrictImplicitTextCollection",
+    "Deger": 1
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\InputPersonalization\\TrainedDataStore",
+    "Ad": "HarvestContacts",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Personalization\\Settings",
+    "Ad": "AcceptedPrivacyPolicy",
+    "Deger": 0
+   }
+  ]
+ },
+ {
+  "Id": "Etkinlik",
+  "Ad": "Etkinlik geçmişi",
+  "Bulgu": "Açtığın program ve belgelerin geçmişi hesabına gönderilebiliyor.",
+  "Degerler": [
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Windows\\System",
+    "Ad": "PublishUserActivities",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Windows\\System",
+    "Ad": "UploadUserActivities",
+    "Deger": 0
+   }
+  ]
+ },
+ {
+  "Id": "Oneri",
+  "Ad": "Windows önerileri ve kendiliğinden kurulan uygulamalar",
+  "Bulgu": "Başlat, Ayarlar ve bildirimlerde öneri çıkıyor; önerilen uygulamalar kendiliğinden kurulabiliyor.",
+  "Degerler": [
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+    "Ad": "SubscribedContent-310093Enabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+    "Ad": "SubscribedContent-338388Enabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+    "Ad": "SystemPaneSuggestionsEnabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+    "Ad": "Start_IrisRecommendations",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+    "Ad": "SubscribedContent-338389Enabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+    "Ad": "SoftLandingEnabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+    "Ad": "SubscribedContent-338393Enabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+    "Ad": "SubscribedContent-353694Enabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+    "Ad": "SubscribedContent-353696Enabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+    "Ad": "SubscribedContent-353698Enabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\SystemSettings\\AccountNotifications",
+    "Ad": "EnableAccountNotifications",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\UserProfileEngagement",
+    "Ad": "ScoobeSystemSettingEnabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+    "Ad": "ShowSyncProviderNotifications",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+    "Ad": "SilentInstalledAppsEnabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+    "Ad": "PreInstalledAppsEnabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+    "Ad": "OemPreInstalledAppsEnabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings\\Windows.SystemToast.Suggested",
+    "Ad": "Enabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Mobility",
+    "Ad": "OptedIn",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+    "Ad": "Start_AccountNotifications",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings\\Windows.SystemToast.BackupReminder",
+    "Ad": "Enabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\CDP",
+    "Ad": "EnablePromotionalAppsForShare",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent",
+    "Ad": "DisableCopilotPinScreen",
+    "Deger": 1
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent",
+    "Ad": "DisableGetStarted",
+    "Deger": 1
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Windows\\Explorer",
+    "Ad": "HideRecommendedPersonalizedSites",
+    "Deger": 1
+   }
+  ]
+ },
+ {
+  "Id": "KilitEkrani",
+  "Ad": "Kilit ekranı ipuçları",
+  "Bulgu": "Kilit ekranında ipucu ve tanıtım gösteriliyor.",
+  "Degerler": [
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+    "Ad": "SubscribedContent-338387Enabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\ContentDeliveryManager",
+    "Ad": "RotatingLockScreenOverlayEnabled",
+    "Deger": 0
+   }
+  ]
+ },
+ {
+  "Id": "Bing",
+  "Ad": "Başlat aramasında internet sonuçları",
+  "Bulgu": "Başlat menüsünde aradıkların Bing'e de gidiyor.",
+  "Degerler": [
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Policies\\Microsoft\\Windows\\Explorer",
+    "Ad": "DisableSearchBoxSuggestions",
+    "Deger": 1
+   }
+  ]
+ },
+ {
+  "Id": "Ayar365",
+  "Ad": "Ayarlar'da Microsoft 365 tanıtımı",
+  "Bulgu": "Ayarlar ana sayfasında abonelik tanıtımı çıkıyor.",
+  "Degerler": [
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Windows\\CloudContent",
+    "Ad": "DisableConsumerAccountStateContent",
+    "Deger": 1
+   }
+  ]
+ },
+ {
+  "Id": "Recall",
+  "Ad": "Recall ve Click to Do",
+  "Bulgu": "Ekran görüntüsü kaydeden yapay zekâ özelliklerine izin var.",
+  "Degerler": [
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Policies\\Microsoft\\Windows\\WindowsAI",
+    "Ad": "DisableAIDataAnalysis",
+    "Deger": 1
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI",
+    "Ad": "DisableAIDataAnalysis",
+    "Deger": 1
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI",
+    "Ad": "AllowRecallEnablement",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI",
+    "Ad": "TurnOffSavingSnapshots",
+    "Deger": 1
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Policies\\Microsoft\\Windows\\WindowsAI",
+    "Ad": "DisableClickToDo",
+    "Deger": 1
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI",
+    "Ad": "DisableClickToDo",
+    "Deger": 1
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+    "Ad": "RecallPin",
+    "Deger": 0
+   }
+  ]
+ },
+ {
+  "Id": "Copilot",
+  "Ad": "Copilot",
+  "Bulgu": "Görev çubuğunda Copilot düğmesi ve hatırlatmaları açık.",
+  "Degerler": [
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+    "Ad": "ShowCopilotButton",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Policies\\Microsoft\\Windows\\WindowsCopilot",
+    "Ad": "TurnOffWindowsCopilot",
+    "Deger": 1
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot",
+    "Ad": "TurnOffWindowsCopilot",
+    "Deger": 1
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+    "Ad": "CopilotPWAPin",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+    "Ad": "TaskbarCompanion",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+    "Ad": "ShowCopilotNudges",
+    "Deger": 0
+   }
+  ]
+ },
+ {
+  "Id": "OyunKaydi",
+  "Ad": "Arka planda oyun kaydı",
+  "Bulgu": "Xbox Game Bar oyunu arka planda kaydedebiliyor; oyunlarda biraz yavaşlatabilir.",
+  "Degerler": [
+   {
+    "Yol": "HKEY_CURRENT_USER\\System\\GameConfigStore",
+    "Ad": "GameDVR_Enabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_CURRENT_USER\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\GameDVR",
+    "Ad": "AppCaptureEnabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Windows\\GameDVR",
+    "Ad": "AllowGameDVR",
+    "Deger": 0
+   }
+  ]
+ },
+ {
+  "Id": "EdgeReklam",
+  "Ad": "Edge reklam ve önerileri",
+  "Bulgu": "Edge alışveriş, haber ve tanıtım önerileri gösteriyor. Kapatınca Edge \"kuruluşunuz tarafından yönetiliyor\" yazar.",
+  "Degerler": [
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Edge",
+    "Ad": "NewTabPageContentEnabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Edge",
+    "Ad": "NewTabPageHideDefaultTopSites",
+    "Deger": 1
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Edge",
+    "Ad": "EdgeShoppingAssistantEnabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Edge",
+    "Ad": "TabServicesEnabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Edge",
+    "Ad": "AlternateErrorPagesEnabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Edge",
+    "Ad": "UserFeedbackAllowed",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Edge",
+    "Ad": "ShowRecommendationsEnabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Edge",
+    "Ad": "WalletDonationEnabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Edge",
+    "Ad": "HideFirstRunExperience",
+    "Deger": 1
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Edge",
+    "Ad": "ShowMicrosoftRewards",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Edge",
+    "Ad": "DefaultBrowserSettingEnabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Edge",
+    "Ad": "DefaultBrowserSettingsCampaignEnabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Edge",
+    "Ad": "SpotlightExperiencesAndRecommendationsEnabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Edge",
+    "Ad": "ShowAcrobatSubscriptionButton",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Edge",
+    "Ad": "PersonalizationReportingEnabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Edge",
+    "Ad": "DiagnosticData",
+    "Deger": 0
+   }
+  ]
+ },
+ {
+  "Id": "EdgeArka",
+  "Ad": "Edge'in arka planda çalışması",
+  "Bulgu": "Edge kapalıyken de arka planda hazır bekliyor.",
+  "Degerler": [
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Edge",
+    "Ad": "StartupBoostEnabled",
+    "Deger": 0
+   },
+   {
+    "Yol": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\\Edge",
+    "Ad": "BackgroundModeEnabled",
+    "Deger": 0
+   }
+  ]
+ }
+]

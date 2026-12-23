@@ -1,0 +1,70 @@
+<p align="center"><img src="resimler/logo.png" width="420" alt="OSysDoc: Operating System Maintenance Doctor"></p>
+
+**OSysDoc** checks Windows, rates what it finds and repairs problems with the button next to them. The interface is available in English, German, French, Spanish, Italian, Portuguese, Russian and Turkish.
+
+> **Beta.** OSysDoc has been tested on one computer so far, and not every repair has been run on a real fault. Make a backup before large repairs and report problems under [Issues](../../issues).
+
+*Türkçe açıklama aşağıda.*
+
+![OSysDoc health screen](resimler/health.png)
+
+## What it does
+
+- **Health:** about 50 checks of drivers, disks, system files, the registry, services, Windows Update, the network and security. Each result is rated Healthy, Attention or Urgent.
+- **Repair:** every repair shows the exact command before it runs. Repair one item, or tick several and let them run one after another.
+- **Maintenance:** newer drivers from Microsoft's catalog (the old driver is backed up first), temporary files, registry leftovers, large folders and duplicate files.
+- **System:** installed programs, startup items and privacy settings. Privacy changes can be undone.
+
+Scanning changes nothing. A restore point is requested before the first repair, registry entries are backed up before they are deleted, and duplicates go to the Recycle Bin.
+
+## Install
+
+Download `OSysDoc-Setup-0.9.0-beta.exe` from [Releases](../../releases) and run it. It needs Windows 11 (x64) and administrator permission.
+
+The setup file is not digitally signed, so Windows SmartScreen may warn you. Choose *More info*, then *Run anyway*, only if you downloaded it from this page.
+
+## Privacy
+
+OSysDoc sends no data about you or your computer to its developer. It goes online only to test the connection, compare the clock with `time.windows.com` and ask Microsoft for newer drivers. Reports and backups stay in the `Kayitlar` folder next to the program.
+
+## Build it yourself
+
+Install [Inno Setup 6](https://jrsoftware.org/isdl.php), then run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File kurulum\derle.ps1
+```
+
+The setup file is written to the `cikti` folder.
+
+## Add a language
+
+Copy `program/Diller/en.txt` to a two-letter name such as `de.txt`, put the language name in the first line and translate the text after each `=>`. The language menu in the program picks it up. The translations other than Turkish and English were made with AI help and have not been checked by native speakers; corrections are welcome.
+
+---
+
+## Türkçe
+
+**OSysDoc** Windows 11'i (x64) tarar, bulduklarını Sağlam, Dikkat ve Acil diye derecelendirir, sorunları yanındaki düğmeyle onarır.
+
+- **Sağlık:** sürücüler, diskler, sistem dosyaları, kayıt defteri, servisler, güncellemeler, ağ ve güvenlik için yaklaşık 50 kontrol.
+- **Bakım:** sürücü güncelleme, geçici dosyalar, kayıt defteri artıkları, büyük klasörler ve kopya dosyalar.
+- **Sistem:** kurulu programlar, başlangıç öğeleri ve gizlilik ayarları.
+
+Bu bir beta sürümüdür: şimdiye kadar tek bilgisayarda denendi, onarımların hepsi gerçek arızada çalıştırılmadı. Büyük onarımlardan önce yedek al, sorunları [Issues](../../issues) sayfasına yaz.
+
+Tarama hiçbir şeyi değiştirmez. Her onarım, çalıştıracağı komutu önce gösterir.
+
+Program geliştiricisine hiçbir veri göndermez.
+
+**Kurulum:** [Releases](../../releases) sayfasından `OSysDoc-Setup-0.9.0-beta.exe` dosyasını indirip çalıştır. Dosya dijital imzalı olmadığı için Windows uyarı gösterebilir.
+
+**Yapım:** Fikir ve yönlendirme [jack0356](https://github.com/jack0356). Claude Opus 5.6 (Anthropic) ile yazılmıştır.
+
+## Credits
+
+Designed and directed by [jack0356](https://github.com/jack0356). Written with Claude Opus 5.6 (Anthropic).
+
+## License
+
+[MIT](LICENSE). Third-party notices are in [Lisanslar.txt](program/Lisanslar.txt).
