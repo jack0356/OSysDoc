@@ -803,7 +803,7 @@ $Kontroller = $OzelKontroller + @(
     $m = 'Belleğin %{0:N0} kadarı boş ({1:N0} GB toplam).' -f $y, ($o.TotalVisibleMemorySize / 1MB)
     if ($y -ge 15) { Sonuc 'İyi' $m } else { Sonuc $(if ($y -lt 5) {'Kötü'} else {'Orta'}) $m 'Start-Process taskmgr.exe' 'Aç' } } }
 @{ Id='Acilis'; Kategori='Kararlılık ve Performans'; Ad='Açılış süresi'; Yonetici=$true; Tara={
-    $o = Olaylar 'Microsoft-Windows-Diagnostics-Performance/Operational' 'Microsoft-Windows-Diagnostics-Performance' 100 (Get-Date).AddDays(-60) | Select-Object -First 1
+    $o = if (Get-WinEvent -ListLog 'Microsoft-Windows-Diagnostics-Performance/Operational' -ErrorAction SilentlyContinue) { Olaylar 'Microsoft-Windows-Diagnostics-Performance/Operational' 'Microsoft-Windows-Diagnostics-Performance' 100 (Get-Date).AddDays(-60) | Select-Object -First 1 }
     if (!$o) { return Sonuc 'Bilinmiyor' 'Windows son 60 günde açılış süresi kaydetmemiş.' }
     $ms = ([xml]$o.ToXml()).Event.EventData.Data | Where-Object Name -eq BootTime
     $sn = [int]([double]$ms.'#text' / 1000)
