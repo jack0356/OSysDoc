@@ -646,3 +646,5 @@ winget hata koduyla bitti: {0} => winget завершился с кодом ош
 Masaüstü kapandı veya dondu; Windows Gezgini yeniden başlatılıyor. => Рабочий стол закрылся или завис; перезапуск Проводника Windows.
 Masaüstü geri gelmedi. Ctrl+Shift+Esc ile Görev Yöneticisi'ni aç, Yeni görev çalıştır bölümüne explorer.exe yaz. => Рабочий стол не вернулся. Откройте Диспетчер задач (Ctrl+Shift+Esc), выберите «Запустить новую задачу» и введите explorer.exe.
 Bazı güncellemelerde masaüstü ve görev çubuğu kısa süre kaybolur, açık klasör pencereleri kapanır. Geri gelmezse OSysDoc yeniden açar. => При некоторых обновлениях рабочий стол и панель задач ненадолго исчезают, открытые папки закрываются. Если они не вернутся, OSysDoc откроет их снова.
+Bu program yalnız senin kullanıcına kurulu; normal yetkiyle yeniden deneniyor. => Программа установлена только для вашего пользователя; повтор с обычными правами.
+Sürüm {0} beta => Версия {0} бета

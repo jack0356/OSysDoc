@@ -646,3 +646,5 @@ winget hata koduyla bitti: {0} => O winget terminou com um código de erro: {0}
 Masaüstü kapandı veya dondu; Windows Gezgini yeniden başlatılıyor. => A área de trabalho fechou ou travou; reiniciando o Windows Explorer.
 Masaüstü geri gelmedi. Ctrl+Shift+Esc ile Görev Yöneticisi'ni aç, Yeni görev çalıştır bölümüne explorer.exe yaz. => A área de trabalho não voltou. Abra o Gerenciador de Tarefas com Ctrl+Shift+Esc, escolha Executar nova tarefa e digite explorer.exe.
 Bazı güncellemelerde masaüstü ve görev çubuğu kısa süre kaybolur, açık klasör pencereleri kapanır. Geri gelmezse OSysDoc yeniden açar. => Em algumas atualizações a área de trabalho e a barra de tarefas somem por instantes e as pastas abertas são fechadas. Se não voltarem, o OSysDoc as reabre.
+Bu program yalnız senin kullanıcına kurulu; normal yetkiyle yeniden deneniyor. => Este aplicativo está instalado só para o seu usuário; tentando de novo com permissões normais.
+Sürüm {0} beta => Versão {0} beta

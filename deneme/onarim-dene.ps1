@@ -214,13 +214,20 @@ Bak 'Donmus Gezgin geri gelir' { $a = GezginNo; foreach ($i in $a) { $null = [De
 Bak 'Kapanmis Gezgin geri gelir' { $a = GezginNo; [DeneGezgin]::Kapat(); Start-Sleep 8; $bozuk = !(GezginNo); $n = Calistir ProgGuncel "${yukle}GezginKontrol"; $s = GezginNo
     ($bozuk -and (GezginSaglam) -and $s.Count -eq 1), "kapandi: $bozuk, once islem: $a, sonra $(GezginDurum) $n" }
 Bak 'Olmayan programin guncellenmesi hata verir' { $null = Calistir ProgGuncel "${yukle}ProgramGuncelle 'Yok.BoyleProgram'"; $o = OnarimSonucu ProgGuncel 'Yok' "ProgramGuncelle 'Yok.BoyleProgram'" $script:kayit $true $false; (!$o.Iyi), "$($o.Durum): $($o.Sebep) $($o.Oneri)" }
+Bak 'Normal yetkiyle winget' {
+    & winget install --id BurntSushi.ripgrep.MSVC --version 14.1.0 --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity | Out-Null
+    $v = { "$((Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages", "$env:ProgramFiles\WinGet\Packages" -Recurse -Filter rg.exe -ErrorAction SilentlyContinue | Select-Object -First 1).Directory.Name)" }; $once = & $v
+    $n = Calistir ProgGuncel "${yukle}WingetKullanici 'upgrade --id BurntSushi.ripgrep.MSVC --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity'"; $k1 = $script:kayit.Kod; $sonra = & $v
+    $n += Calistir ProgGuncel "${yukle}WingetKullanici 'upgrade --id Yok.BoyleProgram --exact --source winget --disable-interactivity'"; $k2 = $script:kayit.Kod
+    $p = KuruluProgramlar | Where-Object Ad -like 'RipGrep*' | Select-Object -First 1; $n += Calistir Programlar "${yukle}ProgramKaldir $(Tirnak $p.Anahtar)"
+    ($once -and $sonra -and $once -ne $sonra -and !$k1 -and $k2 -eq 0x8A150014 -and !(& $v) -and !(Get-ScheduledTask 'OSysDoc Gecici*' -ErrorAction SilentlyContinue)), "$once -> $sonra, kod $k1, olmayan program kodu $k2, kaldirilinca: '$(& $v)', masaustu saglam: $(GezginSaglam), kalan gorev: $(@(Get-ScheduledTask 'OSysDoc Gecici*' -ErrorAction SilentlyContinue).Count) $n" }
 Bak 'Dosyalari silinmis winget kaydi' {
     & winget install --id BurntSushi.ripgrep.MSVC --version 14.1.0 --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity | Out-File "$cikis\winget-kur.txt" -Append -Encoding utf8
     $a = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' | Where-Object { $_.GetValue('WinGetPackageIdentifier') -eq 'BurntSushi.ripgrep.MSVC' }; $y = $a.GetValue('InstallLocation')
     $null = New-Item -ItemType Directory -Force C:\elle; Get-ChildItem $y -Recurse -Filter rg.exe | Copy-Item -Destination C:\elle; $saglam = (Tara ProgGuncel | Where-Object Ad -like 'RipGrep*').Derece
     Get-ChildItem $y -Directory | Remove-Item -Recurse -Force; $s = Tara ProgGuncel | Where-Object Ad -like 'RipGrep*'; $n = Calistir ProgGuncel $s.Komut
     $o = OnarimSonucu ProgGuncel $s.Ad $s.Komut $script:kayit ([bool](Tara ProgGuncel | Where-Object Ad -like 'RipGrep*')) $false
-    ($saglam -eq 'Yeni sürüm' -and $s.Derece -eq 'Eski kayıt' -and $o.Durum -eq 'Düzeldi' -and !(Test-Path $a.PSPath) -and (Test-Path C:\elle\rg.exe)), "once: $saglam, silinince: $($s.Derece), sonuc: $($o.Durum) $($o.Sebep), kayit gitti: $(!(Test-Path $a.PSPath)), elle konan duruyor: $(Test-Path C:\elle\rg.exe) $n" }
+    ($saglam -eq 'Yeni sürüm' -and $s.Derece -eq 'Eski kayıt' -and $o.Durum -eq 'Düzeldi' -and !(Test-Path $a.PSPath) -and !(Test-Path $y) -and (Select-String -Path "$yer\Kayitlar\yedek-*.reg" -Pattern 'ripgrep' -Quiet) -and (Test-Path C:\elle\rg.exe)), "once: $saglam, silinince: $($s.Derece), sonuc: $($o.Durum) $($o.Sebep), kayit gitti: $(!(Test-Path $a.PSPath)), elle konan duruyor: $(Test-Path C:\elle\rg.exe) $n" }
 Dene 'Guc tasarrufu plani' Yavas 'Güç planı' { & powercfg.exe /setactive a1841308-3541-4fab-bc81-f71556f20b4a; if ($LASTEXITCODE) { throw 'plan yok' } }
 foreach ($x in 'microphone', 'webcam') { RegYaz "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$x" Value Deny String }
 Bak 'Kapali mikrofon ve kamera izni' { $r = @(Tara Izin | Where-Object Ad -like '*izni'); ($r.Count -eq 2), (Ozet $r) }

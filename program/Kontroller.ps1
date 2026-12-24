@@ -2,7 +2,7 @@
 # Tarama bloklari hicbir seyi degistirmez; yalnizca okur. Degisiklik sadece Komut metni calistirilinca olur.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$Surum = '0.10.2'   # kurulum\OSysDoc.iss ve baslatici.cs ile ayni olmali
+$Surum = '0.10.3'   # kurulum\OSysDoc.iss ve baslatici.cs ile ayni olmali
 $KayitKlasoru = Join-Path $PSScriptRoot 'Kayitlar'
 $OnarimDosyasi = Join-Path $KayitKlasoru 'onarimlar.json'
 $YoneticiMi = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -277,20 +277,24 @@ function GezginKontrol {
 function ProgramKaldir([string]$Anahtar) {
     $hepsi = @(KuruluProgramlar); $p = $hepsi | Where-Object Anahtar -eq $Anahtar | Select-Object -First 1
     if (!$p) { Write-Host (Cevir 'Bu program zaten kaldırılmış.'); return }
-    Write-Host (Cevir "$($p.Ad) kendi kaldırma programı açılıyor. Adımları orada tamamla; bu pencere bekler.")
+    $winget = $p.Kaldir -like 'winget *'
+    if (!$winget) { Write-Host (Cevir "$($p.Ad) kendi kaldırma programı açılıyor. Adımları orada tamamla; bu pencere bekler.") }
     $bas = (Get-Date).AddSeconds(-2); $exe = ProgramYolu $p.Kaldir; $kod = Split-Path $Anahtar -Leaf
-    if ($p.Msi -and $kod -like '{*}') { $s = Start-Process msiexec.exe "/x $kod" -PassThru }
+    if ($winget) {   # tasinabilir programlar; soru sormasin, yoksa pencere yanit bekler
+        $arg = $p.Kaldir.Substring(7) + ' --accept-source-agreements --disable-interactivity'
+        winget $arg.Split(' '); if ($LASTEXITCODE -eq 0x8A15007D) { WingetKullanici $arg }
+    } elseif ($p.Msi -and $kod -like '{*}') { $s = Start-Process msiexec.exe "/x $kod" -PassThru }
     elseif ($exe) {
         $arg = $p.Kaldir.Trim(); $arg = if ($arg[0] -eq '"') { $arg.Substring($arg.IndexOf('"', 1) + 1).Trim() } else { [Environment]::ExpandEnvironmentVariables($arg).Substring($exe.Length).Trim() }
         $o = @{ FilePath = $exe; PassThru = $true }; if ($arg) { $o.ArgumentList = $arg }; $s = Start-Process @o
     } else { $s = Start-Process cmd.exe "/c $($p.Kaldir)" -PassThru }
     # Kaldiricilarin cogu kendini gecici klasore kopyalayip oradan surer; alt islemlerin hepsi beklenir.
-    $aile = New-Object Collections.Generic.HashSet[int]; [void]$aile.Add($s.Id)
-    do {
+    $aile = New-Object Collections.Generic.HashSet[int]
+    if (!$winget) { [void]$aile.Add($s.Id); do {
         Start-Sleep 1; $canli = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, CreationDate | Where-Object { $_.CreationDate -ge $bas })
         do { $n = $aile.Count; foreach ($x in $canli) { if ($aile.Contains([int]$x.ParentProcessId)) { [void]$aile.Add([int]$x.ProcessId) } } } while ($aile.Count -gt $n)
         $suren = @($canli | Where-Object { $aile.Contains([int]$_.ProcessId) })
-    } while ($suren -and (Test-Path -LiteralPath "Registry::$Anahtar"))
+    } while ($suren -and (Test-Path -LiteralPath "Registry::$Anahtar")) }
     Start-Sleep 2; GezginKontrol
     if (Test-Path -LiteralPath "Registry::$Anahtar") { Write-Host (Cevir 'Program hâlâ kurulu görünüyor (vazgeçilmiş olabilir).') -ForegroundColor Yellow; return }
     $k = @(KalintiAdaylari $p @($hepsi | Where-Object { $_.Anahtar -ne $Anahtar }) | Where-Object { KalintiVar $_ })
@@ -394,11 +398,33 @@ function DepodaBul($p) {
 function WingetOluKayitlar {
     foreach ($a in Get-ChildItem -LiteralPath ($KaldirmaKokleri | ForEach-Object { "Registry::$_" }) -ErrorAction SilentlyContinue | Where-Object { $_.GetValue('WinGetInstallerType') -eq 'portable' }) {
         $y = "$($a.GetValue('InstallLocation'))"
-        if ($y -and !(Get-ChildItem -LiteralPath $y -Recurse -Filter *.exe -ErrorAction SilentlyContinue | Select-Object -First 1)) { "$($a.GetValue('WinGetPackageIdentifier'))" }
+        if ($y -and !(Get-ChildItem -LiteralPath $y -Recurse -Filter *.exe -ErrorAction SilentlyContinue | Select-Object -First 1)) { [pscustomobject]@{ Kimlik = "$($a.GetValue('WinGetPackageIdentifier'))"; Anahtar = $a.Name; Yer = $y } }
     }
 }
+# winget uninstall kullanilmaz: yoneticiyken reddeder (0x8A15007D), klasor yolu baska yazilmissa da kaydi bulamaz.
+function WingetKaydiSil([string]$Kimlik) {
+    Add-Type -AssemblyName Microsoft.VisualBasic
+    foreach ($k in @(WingetOluKayitlar | Where-Object Kimlik -eq $Kimlik)) {
+        $yedek = Join-Path $KayitKlasoru ("yedek-{0:yyyyMMdd-HHmmss}-{1}.reg" -f (Get-Date), [guid]::NewGuid().ToString('N').Substring(0, 6))
+        $null = reg export $k.Anahtar $yedek /y; if ($LASTEXITCODE) { throw (Cevir 'yedek alınamadı') }
+        Remove-Item -LiteralPath "Registry::$($k.Anahtar)" -Recurse -ErrorAction Stop
+        if ($k.Yer -match '\\WinGet\\Packages\\[^\\]+\\?$' -and (Test-Path -LiteralPath $k.Yer)) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($k.Yer, 'OnlyErrorDialogs', 'SendToRecycleBin', 'DoNothing') }
+        Write-Host (Cevir "Temizlendi: $($k.Anahtar)") -ForegroundColor Green
+    }
+}
+# Yalniz kullaniciya kurulu tasinabilir programlari winget yoneticiyken degistirmez; gecici gorev normal yetkiyle calistirir.
+function WingetKullanici([string]$Arg) {
+    Write-Host (Cevir 'Bu program yalnız senin kullanıcına kurulu; normal yetkiyle yeniden deneniyor.')
+    $ad = "OSysDoc Gecici $([guid]::NewGuid().ToString('N').Substring(0, 6))"
+    $null = Register-ScheduledTask -TaskName $ad -Action (New-ScheduledTaskAction -Execute 'cmd.exe' -Argument "/c winget $Arg") -Principal (New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited) `
+        -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 20)) -ErrorAction Stop
+    Start-ScheduledTask $ad; do { Start-Sleep 1 } while ((Get-ScheduledTask $ad).State -in 'Running', 'Queued')
+    $global:LASTEXITCODE = [BitConverter]::ToInt32([BitConverter]::GetBytes([uint32](Get-ScheduledTaskInfo $ad).LastTaskResult), 0)
+    Unregister-ScheduledTask -TaskName $ad -Confirm:$false
+}
 function ProgramGuncelle([string]$Kimlik) {
-    winget upgrade --id $Kimlik --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
+    $arg = "upgrade --id $Kimlik --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity"
+    winget $arg.Split(' '); if ($LASTEXITCODE -eq 0x8A15007D) { WingetKullanici $arg }
     if ($LASTEXITCODE -eq 0x8A150109) { $global:OSysYeniden = $true }
     GezginKontrol
 }
@@ -877,9 +903,9 @@ $Kontroller = $OzelKontroller + @(
         $ayni = @($kurulu | Where-Object Ad -eq $p.Ad); $surum = if ($p.Surum -like '<*' -and $ayni) { $ayni[0].Surum } else { $p.Surum }
         if ($ayni.Surum -contains $surum -and ($ayni | Where-Object { !(SurumBuyuk $p.Yeni $_.Surum) })) { continue }
         $yeniler += $p.Ad
-        if ($p.Kimlik -in $olu) {
+        if ($p.Kimlik -in $olu.Kimlik) {
             $yer = Get-Command "$(AdSade $p.Ad).exe" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
-            Arac 'Eski kayıt' $p.Ad "winget $surum kurulu sanıyor ama dosyaları silinmiş; yalnız kaydı kalmış. Elle kurduğun başka bir sürüm varsa ona dokunulmaz.$(if ($yer) { "`nKullandığın dosya: $yer" })" "winget uninstall --id $(Tirnak $p.Kimlik) --exact --silent --accept-source-agreements --disable-interactivity" 'Kaydı Sil'; continue
+            Arac 'Eski kayıt' $p.Ad "winget $surum kurulu sanıyor ama dosyaları silinmiş; yalnız kaydı kalmış. Elle kurduğun başka bir sürüm varsa ona dokunulmaz.$(if ($yer) { "`nKullandığın dosya: $yer" })" "WingetKaydiSil $(Tirnak $p.Kimlik)" 'Kaydı Sil'; continue
         }
         if ($p.Kimlik -match '^(EpicGames\.EpicGamesLauncher|Google\.PlayGames|Ubisoft\.Connect|Valve\.Steam)$') { Arac 'Bilgi' $p.Ad "$surum kurulu, depoda $($p.Yeni) var. Bu program açılınca kendini günceller; numaraları farklı sayılabilir."; continue }
         $s = Arac 'Yeni sürüm' $p.Ad "$surum kurulu, $($p.Yeni) çıktı. Açıksa önce programı kapat." "ProgramGuncelle $(Tirnak $p.Kimlik)" 'Güncelle'

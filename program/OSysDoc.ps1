@@ -49,7 +49,7 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
 }
 [xml]$xaml = XamlCevir @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="OSysDoc" Width="1360" Height="820" MinWidth="1080" MinHeight="720" WindowStartupLocation="CenterScreen"
+        Title="OSysDoc $Surum beta" Width="1360" Height="820" MinWidth="1080" MinHeight="720" WindowStartupLocation="CenterScreen"
         Background="#2B2D30" Foreground="#E8E8E8" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13">
   <Window.Resources>
     <FontFamily x:Key="Simge">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
@@ -150,7 +150,8 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
   <Grid x:Name="Govde" RenderTransformOrigin="0.5,0.5"><Grid.RenderTransform><ScaleTransform/></Grid.RenderTransform>
     <Grid.ColumnDefinitions><ColumnDefinition Width="224"/><ColumnDefinition/></Grid.ColumnDefinitions>
     <Border Background="#232528"><DockPanel Margin="14,20,14,16">
-      <Image x:Name="Logo" DockPanel.Dock="Top" Width="184" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,0,16" HorizontalAlignment="Center" AutomationProperties.Name="OSysDoc"/>
+      <Image x:Name="Logo" DockPanel.Dock="Top" Width="184" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,0,4" HorizontalAlignment="Center" AutomationProperties.Name="OSysDoc"/>
+      <TextBlock DockPanel.Dock="Top" HorizontalAlignment="Center" Margin="0,0,0,12" FontSize="12" Foreground="#9AA0A7" Text="Sürüm $Surum beta"/>
       <DockPanel DockPanel.Dock="Bottom"><Button x:Name="DilDugme" Uid="&#xE774;" DockPanel.Dock="Right" Background="#4A5A6B" Padding="10,9" Margin="6,0,0,0" ToolTip="Dil değişince program yeniden açılır."/><Button x:Name="Kayitlar" Uid="&#xE8B7;" Background="#6B6845" Content="Kayıtlar"/></DockPanel>
       <Grid x:Name="MenuAlani"><ContentControl x:Name="SahneYeri" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,10" IsHitTestVisible="False" Focusable="False"/>
       <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="-8,-6"><StackPanel x:Name="Filtreler" Margin="8,6" VerticalAlignment="Top">

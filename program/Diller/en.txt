@@ -649,3 +649,5 @@ winget hata koduyla bitti: {0} => winget finished with an error code: {0}
 Masaüstü kapandı veya dondu; Windows Gezgini yeniden başlatılıyor. => The desktop closed or froze; restarting Windows Explorer.
 Masaüstü geri gelmedi. Ctrl+Shift+Esc ile Görev Yöneticisi'ni aç, Yeni görev çalıştır bölümüne explorer.exe yaz. => The desktop did not come back. Press Ctrl+Shift+Esc to open Task Manager, choose Run new task and type explorer.exe.
 Bazı güncellemelerde masaüstü ve görev çubuğu kısa süre kaybolur, açık klasör pencereleri kapanır. Geri gelmezse OSysDoc yeniden açar. => During some updates the desktop and taskbar disappear briefly and open folder windows close. If they do not come back, OSysDoc reopens them.
+Bu program yalnız senin kullanıcına kurulu; normal yetkiyle yeniden deneniyor. => This app is installed only for your user; retrying with normal rights.
+Sürüm {0} beta => Version {0} beta

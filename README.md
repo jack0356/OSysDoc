@@ -21,13 +21,15 @@
 
 ![Choosing what is wrong](resimler/diagnosis.png)
 
+![App Updates menu with an example list](resimler/updates.png)
+
 After a repair, OSysDoc scans the item again and says whether it is fixed, still broken (and why), or waiting for a restart.
 
 Scanning changes nothing. A restore point is requested before the first repair, registry entries are backed up before they are deleted, and duplicates go to the Recycle Bin.
 
 ## Install
 
-Download `OSysDoc-Setup-0.10.2-beta.exe` from [Releases](../../releases) and run it. It needs Windows 11 (x64) and administrator permission.
+Download `OSysDoc-Setup-0.10.3-beta.exe` from [Releases](../../releases) and run it. It needs Windows 11 (x64) and administrator permission.
 
 The setup file is not digitally signed, so Windows SmartScreen may warn you. Choose *More info*, then *Run anyway*, only if you downloaded it from this page.
 
@@ -35,7 +37,7 @@ To uninstall, open Windows *Settings > Apps > Installed apps* and remove OSysDoc
 
 ## Privacy
 
-OSysDoc sends no data about you or your computer to its developer. It goes online only to test the connection, compare the clock with `time.windows.com`, ask Microsoft for newer drivers read the latest version number from `api.github.com` and, in the *Updates* menu, let Windows' own `winget` look for newer versions of your programs. Drivers and programs are downloaded only when you press the button; OSysDoc never updates itself. The weekly check, if you turn it on, makes the same connection, clock and version requests. Like any web request, these show your IP address to the service that answers. Reports and backups stay in the `Kayitlar` folder next to the program.
+OSysDoc sends no data about you or your computer to its developer. It goes online only to test the connection, compare the clock with `time.windows.com`, ask Microsoft for newer drivers, read the latest version number from `api.github.com` and, in the *Updates* menu, let Windows' own `winget` look for newer versions of your programs. Drivers and programs are downloaded only when you press the button; OSysDoc never updates itself. The weekly check, if you turn it on, makes the same connection, clock and version requests. Like any web request, these show your IP address to the service that answers. Reports and backups stay in the `Kayitlar` folder next to the program.
 
 *Report a Problem* prepares a text with paths, account and computer names, e-mail and network addresses removed, and shows it to you first. Nothing is sent: you paste it into a GitHub issue yourself, and issues are public.
 
@@ -51,7 +53,7 @@ The setup file is written to the `cikti` folder.
 
 ## Code signing policy
 
-Releases are **not signed yet**. We are applying for free code signing by [SignPath.io](https://about.signpath.io/) with a certificate from [SignPath Foundation](https://signpath.org/). Until this section says otherwise, OSysDoc files carry no signature.
+Releases are **not signed yet**, so Windows may show an "unknown publisher" warning. Until this section says otherwise, OSysDoc files carry no signature. Each release lists the SHA-256 of its setup file.
 
 - Author, reviewer and approver: [jack0356](https://github.com/jack0356)
 - Every setup file is built from the source in this repository by [GitHub Actions](../../actions).
@@ -83,7 +85,7 @@ Tarama hiçbir şeyi değiştirmez. Her onarım, çalıştıracağı komutu önc
 
 Program geliştiricisine hiçbir veri göndermez. İnternete bağlantıyı denemek, saati karşılaştırmak, Microsoft'tan sürücü sormak, GitHub'dan son sürüm numarasını okumak ve Güncellemeler menüsünde Windows'un winget aracıyla programlarının yeni sürümlerine bakmak için çıkar. Sürücü ve programlar ancak sen düğmeye basınca iner; OSysDoc kendini güncellemez. Haftalık kontrolü açarsan o da bağlantı, saat ve sürüm için aynı yerlere çıkar. "Sorun Bildir" kişisel bilgileri silinmiş bir metin hazırlar ve önce sana gösterir; GitHub'a sen yapıştırırsın, yazılanları herkes görür.
 
-**Kurulum:** [Releases](../../releases) sayfasından `OSysDoc-Setup-0.10.2-beta.exe` dosyasını indirip çalıştır. Dosya dijital imzalı olmadığı için Windows uyarı gösterebilir.
+**Kurulum:** [Releases](../../releases) sayfasından `OSysDoc-Setup-0.10.3-beta.exe` dosyasını indirip çalıştır. Dosya dijital imzalı olmadığı için Windows uyarı gösterebilir.
 
 **Yapım:** Fikir ve yönlendirme [jack0356](https://github.com/jack0356). Claude Opus 5.6 (Anthropic) ile yazılmıştır.
 

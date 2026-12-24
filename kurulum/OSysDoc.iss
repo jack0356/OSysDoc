@@ -1,6 +1,6 @@
 ; OSysDoc kurulumu. Derlemek icin: derle.ps1
 ; Kayitlar klasoru program klasorunde durur: yalniz yoneticiler yazabilir, kaldirinca yedekler silinmez.
-#define Surum "0.10.2"
+#define Surum "0.10.3"
 ; Program dosyalari: imzali derlemede cikti\program (imzalanmis kopya)
 #ifndef Program
   #define Program "..\program"
