@@ -13,7 +13,8 @@ $YoneticiMi = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsI
 function Sonuc([string]$Derece, [string]$Bulgu, [string]$Komut = '', [string]$Tur = 'Onar', [string]$Ad = '', [switch]$Toplu) {
     [pscustomobject]@{ Derece = $Derece; Bulgu = $Bulgu; Komut = $Komut; Tur = $(if ($Komut) { $Tur } else { '' }); Ad = $Ad; Toplu = [bool]$Toplu }
 }
-function Tirnak([string]$m) { "'" + $m.Replace("'", "''") + "'" }
+# PowerShell kivrik tirnaklari da (‘ ’ ‚ ‛) tirnak sayar; cogaltilmazsa "Baldur’s Gate" gibi bir ad komutu boler, adin devami kod gibi calisir.
+function Tirnak([string]$m) { "'" + ($m -replace "['\u2018-\u201B]", '$0$0') + "'" }
 function Deger([string]$yol, [string]$ad) {
     $k = Get-Item -LiteralPath $yol -ErrorAction SilentlyContinue
     if ($k) { $k.GetValue($ad, $null, 'DoNotExpandEnvironmentNames') }
