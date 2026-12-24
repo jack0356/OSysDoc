@@ -19,6 +19,12 @@ function Deger([string]$yol, [string]$ad) {
     $k = Get-Item -LiteralPath $yol -ErrorAction SilentlyContinue
     if ($k) { $k.GetValue($ad, $null, 'DoNotExpandEnvironmentNames') }
 }
+# Kayitlar'daki listeleri okur. Elektrik kesintisinde yarim kalan dosya programi acilmaz hale getirmesin: kopyasi saklanir, liste bos sayilir.
+function JsonOku([string]$Dosya) {
+    if (!(Test-Path -LiteralPath $Dosya)) { return }
+    try { Get-Content -LiteralPath $Dosya -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ } }
+    catch { Copy-Item -LiteralPath $Dosya "$Dosya.bozuk" -Force -ErrorAction Ignore }
+}
 # Olay yoksa bos doner; erisim hatasi gibi gercek hatalari yukari atar.
 function Olaylar([string]$Gunluk, [string]$Kaynak, [int[]]$Id, [datetime]$Baslangic) {
     $f = @{ LogName = $Gunluk; ProviderName = $Kaynak; StartTime = $Baslangic }
@@ -29,10 +35,8 @@ function Olaylar([string]$Gunluk, [string]$Kaynak, [int[]]$Id, [datetime]$Baslan
 # Olay gunlugune bakan kontroller, son onarimdan onceki eski hatalari saymaz.
 function SonOnarimdanBeri([string]$KontrolId, [int]$Gun) {
     $sinir = (Get-Date).AddDays(-$Gun)
-    if (Test-Path -LiteralPath $OnarimDosyasi) {
-        $z = (Get-Content -LiteralPath $OnarimDosyasi -Raw -Encoding UTF8 | ConvertFrom-Json).$KontrolId
-        if ($z -and [datetime]$z -gt $sinir) { return [datetime]$z }
-    }
+    $z = (JsonOku $OnarimDosyasi).$KontrolId
+    if ($z -and [datetime]$z -gt $sinir) { return [datetime]$z }
     $sinir
 }
 # Kayit defterinden silmeden once anahtarin yedegini alan komut uretir.
@@ -52,13 +56,18 @@ $DismKomutu = 'DISM /Online /Cleanup-Image /RestoreHealth; $dism = $LASTEXITCODE
 # ---- ONARIM SONUCU
 # Komutun akisini degistirmeden, pencere kapanirken son hatayi yazar. trap ve try/finally kullanilmaz: hatada durmasi gereken komutu surdurur ya da tersini yaparlar.
 function OnarimMetni([string]$Komut, [string]$KayitDosyasi) {
-    "`$null = Register-EngineEvent PowerShell.Exiting -Action { [IO.File]::WriteAllLines($(Tirnak $KayitDosyasi), [string[]]@(`"`$global:OSysYeniden`", `"`$(if (`$global:dism) { `$global:dism } else { `$global:LASTEXITCODE })`", `"`$(if (`$global:Error.Count) { `$global:Error[0].Exception.Message -replace '\s+', ' ' })`")) }`r`n`$Error.Clear()`r`n$Komut"
+    "`$null = Register-EngineEvent PowerShell.Exiting -Action { [IO.File]::WriteAllLines($(Tirnak $KayitDosyasi), [string[]]@(`"`$global:OSysYeniden`", `"`$(if (`$global:dism) { `$global:dism } else { `$global:LASTEXITCODE })`", `"`$(if (`$global:Error.Count) { `$global:Error[0].Exception.Message -replace '\s+', ' ' })`")) }`r`ntry { `$null = Start-Transcript -LiteralPath $(Tirnak ([IO.Path]::ChangeExtension($KayitDosyasi, 'log'))) -Force } catch { }`r`n`$Error.Clear()`r`n$Komut"
+}
+# Hata komutu yarida keserse PowerShell onu $Error'a yazmadan kapanir; sebep yalniz pencerenin dokumunde kalir. Son satir gecerlidir, oncekiler yakalanmis hatalar olabilir.
+function DurmaSebebi([string]$KayitDosyasi) {
+    $l = @(Get-Content -LiteralPath ([IO.Path]::ChangeExtension($KayitDosyasi, 'log')) -Encoding UTF8 -ErrorAction Ignore | Where-Object { $_ -cmatch '^(PS|>).*?TerminatingError\([^)]*\): "' })
+    if ($l) { ($l[-1] -creplace '^.*?TerminatingError\([^)]*\): "(.*? Stop: )?' -replace '"$').Trim() }
 }
 # Kayit yoksa pencere elle kapatilmistir.
 function OnarimKaydi([string]$KayitDosyasi) {
     if (!(Test-Path -LiteralPath $KayitDosyasi)) { return }
     $s = @([IO.File]::ReadAllLines($KayitDosyasi)) + '', '', ''
-    [pscustomobject]@{ Yeniden = $s[0] -eq 'True'; Kod = $(if ($s[1]) { [long]$s[1] } else { 0 }); Hata = $s[2].Trim() }
+    [pscustomobject]@{ Yeniden = $s[0] -eq 'True'; Kod = $(if ($s[1]) { [long]$s[1] } else { 0 }); Hata = $s[2].Trim(); Durma = "$(DurmaSebebi $KayitDosyasi)" }
 }
 # Suruyor: onarimdan sonraki taramada sorun hala var. Durdu: komut hata yuzunden yarida kaldi.
 function OnarimSonucu([string]$Id, [string]$Ad, [string]$Komut, $Kayit, [bool]$Suruyor, [bool]$Durdu) {
@@ -71,7 +80,7 @@ function OnarimSonucu([string]$Id, [string]$Ad, [string]$Komut, $Kayit, [bool]$S
         $winreYok = $Id -eq 'WinRE' -and !(Test-Path -LiteralPath "$env:windir\System32\Recovery\Winre.wim")
         $wingetSebep = @{ '0x8A150101' = 'Program şu an açık. Kapatıp yeniden dene.'; '0x8A150103' = 'Program şu an açık. Kapatıp yeniden dene.'; '0x8A150102' = 'Başka bir kurulum sürüyor. Bitince yeniden dene.'; '0x8A150107' = 'İnternet bağlantısı yok.'; '0x8A15010A' = 'Önce bilgisayarı yeniden başlatmak gerekiyor.'; '0x8A15010C' = 'Kurulum iptal edildi.' }["$kod"]
         $sebep = if ($wingetSebep) { $wingetSebep } elseif ($kaynakYok) { "Windows, onarım için gereken dosyaları bulamadı ($kod)." } elseif ($winreYok) { 'Kurtarma dosyası (Winre.wim) bu bilgisayarda yok.' }
-            elseif ($Kayit.Hata) { "Windows'un yanıtı: $($Kayit.Hata)" } elseif ($Durdu) { 'Komut bir hata yüzünden yarıda durdu.' } elseif ($kod) { "Komut hata koduyla bitti: $kod." } else { 'Komut hatasız bitti ama sorun sürüyor.' }
+            elseif ($Durdu -and $Kayit.Durma) { "Windows'un yanıtı: $($Kayit.Durma)" } elseif ($Kayit.Hata) { "Windows'un yanıtı: $($Kayit.Hata)" } elseif ($Durdu) { 'Komut bir hata yüzünden yarıda durdu.' } elseif ($kod) { "Komut hata koduyla bitti: $kod." } else { 'Komut hatasız bitti ama sorun sürüyor.' }
         # Windows'u yeniden yuklemek, havuz icin dondurulan suruculeri degistirebilir.
         $oneri = if ($Id -eq 'ProgGuncel') { if (!$wingetSebep) { 'Programı kendi içinden veya kendi sitesinden güncelle.' } } elseif (($kaynakYok -or $winreYok) -and !(HavuzKilidiAktif)) { 'Ayarlar > Sistem > Kurtarma bölümündeki "Windows Update kullanarak sorunları düzelt" seçeneği Windows dosyalarını yeniler; programların ve dosyaların kalır.' }
             else { 'Bilgisayarı yeniden başlatıp yeniden tara. Sürerse "Sorun Bildir" ile rapor gönder.' }
@@ -252,7 +261,7 @@ function KalintiAdaylari($p, $Digerleri) {
         }
     }
 }
-function Kalintilar { if (Test-Path -LiteralPath $KalintiDosyasi) { Get-Content -LiteralPath $KalintiDosyasi -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ } } }
+function Kalintilar { JsonOku $KalintiDosyasi }
 function KlasorMB([string]$Yol) {
     $b = 0L; $y = New-Object Collections.Generic.Stack[object]; $y.Push([IO.DirectoryInfo]$Yol)
     while ($y.Count) { try { foreach ($x in $y.Pop().GetFileSystemInfos()) { if ($x -is [IO.FileInfo]) { $b += $x.Length } elseif (!($x.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $y.Push($x) } } } catch { } }
@@ -330,7 +339,7 @@ function BaslangicAcik([string]$Anahtar, [string]$Ad) { $v = Deger "Registry::$A
 $GizlilikDosyasi = Join-Path $PSScriptRoot 'Gizlilik.json'
 $GizlilikYedegi = Join-Path $KayitKlasoru 'gizlilik-yedek.json'
 function GizlilikAyarlari { Get-Content -LiteralPath $GizlilikDosyasi -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ } }
-function GizlilikYedekleri { if (Test-Path -LiteralPath $GizlilikYedegi) { Get-Content -LiteralPath $GizlilikYedegi -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ } } }
+function GizlilikYedekleri { JsonOku $GizlilikYedegi }
 function GizlilikUygula([string]$Id) {
     $a = GizlilikAyarlari | Where-Object Id -eq $Id
     # Yalniz degisecek degerler yedeklenir; Vardi degilse geri alirken silinir.
@@ -399,7 +408,8 @@ function DepodaBul($p) {
 function WingetOluKayitlar {
     foreach ($a in Get-ChildItem -LiteralPath ($KaldirmaKokleri | ForEach-Object { "Registry::$_" }) -ErrorAction SilentlyContinue | Where-Object { $_.GetValue('WinGetInstallerType') -eq 'portable' }) {
         $y = "$($a.GetValue('InstallLocation'))"
-        if ($y -and !(Get-ChildItem -LiteralPath $y -Recurse -Filter *.exe -ErrorAction SilentlyContinue | Select-Object -First 1)) { [pscustomobject]@{ Kimlik = "$($a.GetValue('WinGetPackageIdentifier'))"; Anahtar = $a.Name; Yer = $y } }
+        # Surucu takili degilse program silinmis sayilmaz.
+        if ($y -and (Test-Path -LiteralPath ([IO.Path]::GetPathRoot($y))) -and !(Get-ChildItem -LiteralPath $y -Recurse -Filter *.exe -ErrorAction SilentlyContinue | Select-Object -First 1)) { [pscustomobject]@{ Kimlik = "$($a.GetValue('WinGetPackageIdentifier'))"; Anahtar = $a.Name; Yer = $y } }
     }
 }
 # winget uninstall kullanilmaz: yoneticiyken reddeder (0x8A15007D), klasor yolu baska yazilmissa da kaydi bulamaz.
@@ -542,7 +552,7 @@ public class OSysDisk {
             long b = ((long)v.BU << 32) + v.BA; t += b; string u = Path.GetExtension(v.Ad).ToLowerInvariant();
             if (u == ".exe") exe = true; else if (u == ".dll") dll = true; else if (v.Ad == "pyvenv.cfg" || v.Ad == "package.json" || u == ".sln") proje = true;
             // Kurulum paketlerinin parcalari kopya sayilmaz; .exe ve .msi ancak adinda kopya izi varsa silinmeye aday olur (Kopya kontrolu).
-            if (b >= EsikDosya && Array.IndexOf(Paket, u) < 0) dosya.Add(new Dosya { Yol = onek + v.Ad, Boyut = b, Tarih = DateTime.FromFileTime(Math.Max(0, v.Y)) });
+            if (b >= EsikDosya && Array.IndexOf(Paket, u) < 0) dosya.Add(new Dosya { Yol = onek + v.Ad, Boyut = b, Tarih = DateTime.FromFileTime(v.Y < 0 || v.Y > 2600000000000000000 ? 0 : v.Y) });
         } while (FindNextFileW(h, out v));
         FindClose(h);
         if (YasakYol.Contains(yol) || ((proje || (exe && dll)) && !kok && !Kisisel.Contains(yol))) kopya = false;
@@ -667,18 +677,19 @@ $Kontroller = $OzelKontroller + @(
     if (!$kotu) { return Sonuc 'İyi' "$($d.Count) disk sağlıklı görünüyor." }
     foreach ($x in $kotu) { Sonuc $(if ("$($x.HealthStatus)" -eq 'Unhealthy') {'Kötü'} else {'Orta'}) "Durum: $($x.HealthStatus) / $($x.OperationalStatus). Hemen yedek al; komutla onarılamaz." -Ad $x.FriendlyName } } }
 @{ Id='DiskAsinma'; Kategori='Disk ve Depolama'; Ad='SSD aşınması, sıcaklık, okuma hataları'; Yonetici=$true; Tara={
-    $sorun = 0; $d = @(Get-PhysicalDisk)
+    $sorun = 0; $okunan = 0; $d = @(Get-PhysicalDisk)
     if (!$d) { return Sonuc 'Bilinmiyor' 'Disk listesi okunamadı.' }
     foreach ($x in $d) {
         $r = $x | Get-StorageReliabilityCounter -ErrorAction SilentlyContinue
         if (!$r) { continue }
-        $m = @(); $agir = $false
+        $okunan++; $m = @(); $agir = $false
         if ($r.Wear -ge 80) { $m += "aşınma %$($r.Wear)"; $agir = $r.Wear -ge 95 }
         if ($r.Temperature -ge 70) { $m += "sıcaklık $($r.Temperature)°C" }
         if ($r.ReadErrorsUncorrected -gt 0) { $m += "$($r.ReadErrorsUncorrected) düzeltilemeyen okuma hatası"; $agir = $true }
         if ($m) { $sorun++; Sonuc $(if ($agir) {'Kötü'} else {'Orta'}) "$($m -join ', '). Yedek al; komutla onarılamaz." -Ad $x.FriendlyName }
     }
-    if (!$sorun) { Sonuc 'İyi' 'Disklerin bildirdiği değerlerde sorun yok.' } } }
+    if (!$okunan) { Sonuc 'Bilinmiyor' 'Diskler aşınma ve sıcaklık bilgisi vermiyor.' }
+    elseif (!$sorun) { Sonuc 'İyi' 'Disklerin bildirdiği değerlerde sorun yok.' } } }
 @{ Id='BosAlan'; Kategori='Disk ve Depolama'; Ad='Boş disk alanı'; Tara={
     $sorun = 0; $v = @(Get-Volume | Where-Object { $_.DriveType -eq 'Fixed' -and $_.DriveLetter -and $_.Size })
     if (!$v) { return Sonuc 'Bilinmiyor' 'Disk listesi okunamadı.' }
@@ -815,6 +826,8 @@ $Kontroller = $OzelKontroller + @(
 # ---------------------------------------------------------------- TEMIZLIK
 @{ Id='Cop'; Kategori='Temizlik ve Arka Plan'; Ad='Gereksiz dosyalar'; Tara={
     CopSonuc 'Geçici dosyalar' @($env:TEMP, "$env:windir\Temp", "$env:LOCALAPPDATA\CrashDumps", "$env:ProgramData\Microsoft\Windows\WER\ReportArchive", "$env:ProgramData\Microsoft\Windows\WER\ReportQueue") 100 'En az iki gündür dokunulmamış geçici dosyalar ve eski hata raporları. Silinen geri gelmez.'
+    # WuHata onarimi bu klasoru silmez, kenara ayirir; birkac GB tutabilir.
+    if ($e = @(Get-ChildItem $env:windir -Directory -Filter 'SoftwareDistribution.eski-*' | ForEach-Object FullName)) { CopSonuc 'Eski güncelleme dosyaları' $e 50 'Güncelleme onarımının kenara ayırdığı dosyalar; Windows yenilerini oluşturdu. Silinen geri gelmez.' | Where-Object Derece -ne 'İyi' }
     if (Test-Path "$env:LOCALAPPDATA\NVIDIA\DXCache") { CopSonuc 'NVIDIA gölge önbelleği' @("$env:LOCALAPPDATA\NVIDIA\DXCache") 1000 'Oyunların hızlandırma dosyaları; silinirse oyunlar ilk açılışta yeniden oluşturur.' } } }
 @{ Id='RegArtik'; Kategori='Temizlik ve Arka Plan'; Ad='Kayıt defteri artıkları'; Tara={
     $n = 0; $sorun = 0
@@ -986,7 +999,7 @@ $Kontroller = $OzelKontroller + @(
     $bagli = Get-NetTCPConnection -State Established -ErrorAction SilentlyContinue | Where-Object { $_.RemoteAddress -notmatch '^(127\.|::1$)' } | ForEach-Object { if ($y = $yol[[int]$_.OwningProcess]) { GercekYol $y } } |
         Where-Object { $_ -notin $engelli -and !$_.StartsWith("$env:windir\", 'OrdinalIgnoreCase') } | Group-Object | Sort-Object { [IO.Path]::GetFileName($_.Name) }
     foreach ($g in $bagli) {
-        $s = Arac 'Bağlı' $(if ($a = "$((Get-Item -LiteralPath $g.Name).VersionInfo.FileDescription)".Trim()) { $a } else { [IO.Path]::GetFileName($g.Name) }) "$($g.Count) açık bağlantı`n$($g.Name)" "ProgramEngelle $(Tirnak $g.Name)" 'Engelle'
+        $s = Arac 'Bağlı' $(if ($a = "$((Get-Item -LiteralPath $g.Name -ErrorAction Ignore).VersionInfo.FileDescription)".Trim()) { $a } else { [IO.Path]::GetFileName($g.Name) }) "$($g.Count) açık bağlantı`n$($g.Name)" "ProgramEngelle $(Tirnak $g.Name)" 'Engelle'
         if (AgKilitli $g.Name) { $s.Komut = ''; $s.Tur = 'Kilitli' }
         $s
     }
@@ -1034,7 +1047,7 @@ $Kontroller = $OzelKontroller + @(
     foreach ($g in (DiskVerisi).Kopyalar() | Sort-Object { $_[0].Boyut * ($_.Count - 1) } -Descending) {
         $kalan, $diger = $g | Sort-Object { KopyaPuani $_ }, Tarih, { $_.Yol.Length }
         foreach ($f in $diger) {
-            if ($f.Yol -match '\.(exe|msi)$' -and ((KopyaPuani $f) -band 4) -eq 0) { continue }
+            if ([IO.Path]::GetExtension($f.Yol) -in '.exe', '.msi' -and ((KopyaPuani $f) -band 4) -eq 0) { continue }
             if (++$n -gt 200) { return }
             Arac 'Kopya' $f.Yol "$(Boy $f.Boyut)$(if (Gizli $f.Yol) { ', gizli dosya' }). Aynısı kalacak: $($kalan.Yol)$(if ($onedrive.Length -gt 1 -and $f.Yol.StartsWith($onedrive, 'OrdinalIgnoreCase')) { '. OneDrive''da: buluttan da silinir.' })" "KopyaSil $(Tirnak $f.Yol) $(Tirnak $kalan.Yol)" 'Sil'
         }

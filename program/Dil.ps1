@@ -2,7 +2,7 @@
 # Yeni dil: Diller klasorune bir dosya eklemek yeter (bicimi Diller\en.txt icinde yazar).
 $DilDosyasi = Join-Path $KayitKlasoru 'dil.txt'
 # Secim yoksa Windows'un dili veya bolgesi Turkce ise Turkce; degilse Windows'un dili, o da yoksa Ingilizce.
-$Dil = if (Test-Path -LiteralPath $DilDosyasi) { "$(Get-Content -LiteralPath $DilDosyasi -TotalCount 1)".Trim() } elseif ((Get-UICulture).Name -like 'tr*' -or (Get-Culture).Name -like 'tr*') { 'tr' } elseif (Test-Path (Join-Path $PSScriptRoot "Diller\$((Get-UICulture).TwoLetterISOLanguageName).txt")) { (Get-UICulture).TwoLetterISOLanguageName } else { 'en' }
+$Dil = if ((Test-Path -LiteralPath $DilDosyasi) -and "$(Get-Content -LiteralPath $DilDosyasi -TotalCount 1)" -match '^\s*([a-z]{2})\s*$') { $Matches[1] } elseif ((Get-UICulture).Name -like 'tr*' -or (Get-Culture).Name -like 'tr*') { 'tr' } elseif (Test-Path (Join-Path $PSScriptRoot "Diller\$((Get-UICulture).TwoLetterISOLanguageName).txt")) { (Get-UICulture).TwoLetterISOLanguageName } else { 'en' }
 $CeviriDosyasi = Join-Path $PSScriptRoot "Diller\$Dil.txt"
 if (!(Test-Path -LiteralPath $CeviriDosyasi)) { $Dil = 'tr' }
 $script:ceviri = $null

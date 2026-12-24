@@ -3,6 +3,8 @@
 param([switch]$Yoneticisiz)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+# Konsol gizli oldugu icin hata gorunmez, program hic acilmamis gibi olurdu.
+trap { $h = $_.Exception.Message; [void][Windows.MessageBox]::Show($(try { Cevir "OSysDoc açılamadı: $h" } catch { $h }), 'OSysDoc'); break }
 . (Join-Path $PSScriptRoot 'Kontroller.ps1')
 
 if (!$YoneticiMi -and !$Yoneticisiz) {
@@ -304,7 +306,7 @@ $script:noktaTamam = $false  # bu oturumda geri yukleme noktasi asamasi gecildi 
 
 # Gormezden gelinenler. Sorun kotulesirse veya bulgu (sayilar haric) degisirse satir yeniden gorunur.
 $GizliDosyasi = Join-Path $KayitKlasoru 'gormezden-gelinen.json'
-$script:gizliler = @(if (Test-Path $GizliDosyasi) { Get-Content $GizliDosyasi -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ } })
+$script:gizliler = @(JsonOku $GizliDosyasi)
 $Agirlik = @{ 'Bilinmiyor' = 0; 'Orta' = 1; 'Kötü' = 2 }
 function Sade([string]$b) { $b -replace '[\d.,]+', '#' }
 # Yoksayilan disk ve donanim hatasi, sayisi artinca da yeniden gorunur. Eskiler 30 gunluk pencereden ciktikca saklanan sayi duser.
@@ -708,8 +710,7 @@ function OnarimBitti {
         Guncelle; $Durum.Text = Cevir "$n kopya Geri Dönüşüm Kutusu'na gönderildi."; return
     }
     if ($s.Id -ne 'GeriYukleme') { $script:noktaTamam = $true }
-    $z = @{}
-    if (Test-Path $OnarimDosyasi) { (Get-Content $OnarimDosyasi -Raw -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $z[$_.Name] = $_.Value } }
+    $z = @{}; foreach ($p in (JsonOku $OnarimDosyasi).PSObject.Properties) { $z[$p.Name] = $p.Value }
     $z[$s.Id] = (Get-Date).ToString('s'); $z | ConvertTo-Json | Set-Content $OnarimDosyasi -Encoding UTF8
     $script:sonOnarilan = $s
     TaramaBaslat @($s.Id; if ($s.Id -in 'Programlar','Parcalar') { 'Kalinti', 'RegArtik' }; if ($s.Id -in 'ProgGuncel' -and $script:taranan.Contains('Programlar')) { 'Programlar' }; if ($s.Id -ne 'GeriAl' -and $script:taranan.Contains('GeriAl')) { 'GeriAl' }) {
@@ -938,6 +939,8 @@ $saat.Add_Tick({
     elseif ($satirlar.Count -and (Get-Date) -ge $script:sonrakiBakis) { HavuzuIzle }
 })
 $saat.Start()
+# Yakalanmayan hata pencereyi kapatmasin. Hata zamanlayicinin icinde olduysa o da durur; yeniden baslatilir.
+$w.Dispatcher.Add_UnhandledException({ param($g, $e) $e.Handled = $true; $Durum.Text = Cevir "Beklenmedik bir hata oldu: $($e.Exception.Message)"; $saat.Stop(); $saat.Start() })
 # Logolar kullanicinin gorsellerinden; simge iki renkli S.
 function ResimYukle([string]$Ad) { $r = New-Object Windows.Media.Imaging.BitmapImage; $r.BeginInit(); $r.CacheOption = 'OnLoad'; $r.UriSource = [Uri](Join-Path $PSScriptRoot $Ad); $r.EndInit(); $r.Freeze(); $r }
 $Logo.Source = ResimYukle 'logo.png'; $KLogo.Source = ResimYukle 'logo-ana.png'; $w.Icon = ResimYukle 'simge.png'

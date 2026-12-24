@@ -211,6 +211,7 @@ SSD aşınması, sıcaklık, okuma hataları => SSD wear, temperature, read erro
 sıcaklık {0}°C => temperature {0}°C
 aşınma %{0} => wear {0}%
 Disklerin bildirdiği değerlerde sorun yok. => The values reported by the disks are fine.
+Diskler aşınma ve sıcaklık bilgisi vermiyor. => The disks do not report wear or temperature.
 Boş disk alanı => Free disk space
 {0} GB boş (%{1}). => {0} GB free ({1}%).
 {0}: sürücüsü => Drive {0}:
@@ -651,3 +652,7 @@ Masaüstü geri gelmedi. Ctrl+Shift+Esc ile Görev Yöneticisi'ni aç, Yeni gör
 Bazı güncellemelerde masaüstü ve görev çubuğu kısa süre kaybolur, açık klasör pencereleri kapanır. Geri gelmezse OSysDoc yeniden açar. => During some updates the desktop and taskbar disappear briefly and open folder windows close. If they do not come back, OSysDoc reopens them.
 Bu program yalnız senin kullanıcına kurulu; normal yetkiyle yeniden deneniyor. => This app is installed only for your user; retrying with normal rights.
 Sürüm {0} beta => Version {0} beta
+OSysDoc açılamadı: {0} => OSysDoc could not start: {0}
+Beklenmedik bir hata oldu: {0} => An unexpected error occurred: {0}
+Eski güncelleme dosyaları => Old update files
+{0} MB. Güncelleme onarımının kenara ayırdığı dosyalar; Windows yenilerini oluşturdu. Silinen geri gelmez. => {0} MB. Files set aside by the update repair; Windows has created new ones. Deleted files cannot be recovered.
