@@ -1,6 +1,6 @@
 ; OSysDoc kurulumu. Derlemek icin: derle.ps1
 ; Kayitlar klasoru program klasorunde durur: yalniz yoneticiler yazabilir, kaldirinca yedekler silinmez.
-#define Surum "0.9.2"
+#define Surum "0.10.0"
 ; Program dosyalari: imzali derlemede cikti\program (imzalanmis kopya)
 #ifndef Program
   #define Program "..\program"
@@ -74,6 +74,12 @@ Type: files; Name: "{userdesktop}\OSysDoc.lnk"
 [Icons]
 Name: "{group}\OSysDoc"; Filename: "{app}\OSysDoc.exe"
 Name: "{autodesktop}\OSysDoc"; Filename: "{app}\OSysDoc.exe"; Tasks: masaustu
+
+[UninstallRun]
+; Haftalik kontrol acik kaldiysa gorevi de kaldirilir.
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""OSysDoc haftalik kontrol"" /F"; Flags: runhidden; RunOnceId: "HaftalikKontrol"
+; Program gidince engeller de kalkar; yoksa kaldiracak ekran kalmaz.
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -Command ""Remove-NetFirewallRule -Group OSysDoc -ErrorAction SilentlyContinue"""; Flags: runhidden; RunOnceId: "Engeller"
 
 [Run]
 Filename: "{app}\OSysDoc.exe"; Description: "{cm:LaunchProgram,OSysDoc}"; Flags: nowait postinstall skipifsilent runascurrentuser

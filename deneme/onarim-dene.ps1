@@ -165,6 +165,52 @@ Yaz "BILGI       Baslangic turu degistirilemeyen temel servisler: $($engelli -jo
 Dene 'Hatayla duran servis (Spooler)' ServisHata 'Spooler' { Set-Service Spooler -StartupType Automatic; Start-Service Spooler; & sc.exe failure Spooler reset= 0 actions= '""'; Stop-Process -Name spoolsv -Force; Start-Sleep 3 } { (Get-Service Spooler).Status -eq 'Running' }
 Dene 'Dosyasi silinmis servis' ServisKirik 'DenemeServis' { $y = 'HKLM:\SYSTEM\CurrentControlSet\Services\DenemeServis'; RegYaz $y ImagePath '"C:\Program Files\Yok\servis.exe"' ExpandString; RegYaz $y Start 2; RegYaz $y Type 16 } { (Deger 'HKLM:\SYSTEM\CurrentControlSet\Services\DenemeServis' Start) -eq 4 }
 
+# ---- 0.10: GUVENLIK DUVARI, SURUCU YEDEGI, HAFTALIK KONTROL, PROGRAM GUNCELLEME
+$yukle = ". $(Tirnak "$yer\Kontroller.ps1"); "   # Arac satirlari komuta bunu kendisi ekler
+function Bak([string]$Ad, [scriptblock]$Is) { try { $r = & $Is; Yaz ("{0,-11} {1} | {2}" -f $(if ($r[0]) { 'GECTI' } else { 'KALDI' }), $Ad, $r[1]) } catch { Yaz ("{0,-11} {1} | {2} (satir {3})" -f 'DENENEMEDI', $Ad, $_.Exception.Message, $_.InvocationInfo.ScriptLineNumber) } }
+$null = New-Item -ItemType Directory -Force "C:\Deneme Program"; $curl = "C:\Deneme Program\curl.exe"; Copy-Item "$env:windir\System32\curl.exe" $curl
+function Baglanir { "$(& $curl -s -o NUL -m 15 -w '%{http_code}' https://github.com)" -eq '200' }
+Bak 'Program engelleme' {
+    if (!(Baglanir)) { throw 'curl engelsizken de baglanamadi' }
+    $n = Calistir AgProgram "${yukle}ProgramEngelle $(Tirnak $curl)"; $kesik = !(Baglanir)
+    $s = Tara AgProgram | Where-Object { $_.Derece -eq 'Engelli' }; $n2 = Calistir AgProgram $s.Komut; $acik = Baglanir
+    ($kesik -and $s -and $acik), "engelliyken kesik: $kesik, satir: $($s.Ad), izin verince acik: $acik $n $n2" }
+Bak 'Kisayol klasorden engelleme' {   # yol bir baglanti (junction) uzerinden verilirse de engel tutmali
+    & cmd.exe /c 'mklink /j "C:\Deneme Kisayol" "C:\Deneme Program"' | Out-Null; $null = Calistir AgProgram "${yukle}ProgramEngelle 'C:\Deneme Kisayol\curl.exe'"
+    $k1 = !(Baglanir); $k2 = "$(& 'C:\Deneme Kisayol\curl.exe' -s -o NUL -m 15 -w '%{http_code}' https://github.com)" -ne '200'
+    $null = Calistir AgProgram "${yukle}ProgramaIzinVer 'C:\Deneme Kisayol\curl.exe'"; ($k1 -and $k2), "asil yol kesik: $k1, kisayol kesik: $k2" }
+Bak 'Windows programi engellenmez' { $null = Calistir AgProgram "${yukle}ProgramEngelle $(Tirnak "$env:windir\System32\curl.exe")"; $k = @(Get-NetFirewallRule -Group OSysDoc -ErrorAction SilentlyContinue).Count; ($k -eq 0), "kural sayisi $k" }
+Yaz "BILGI       Guvenlik Duvari menusu: $(Ozet (Tara AgProgram))"
+Bak 'Surucu yedegi' {
+    if ($i = Get-ChildItem C:\deneme-kurulum\surucu -Recurse -Filter *.inf -ErrorAction SilentlyContinue | Select-Object -First 1) { Yaz "BILGI       pnputil: $((& pnputil.exe /add-driver $i.FullName) -join ' ')" }
+    $n = Calistir SurucuYedek (Tara SurucuYedek).Komut 8; $k = Get-ChildItem "$yer\Kayitlar" -Filter 'surucu-tumu-*' -Directory; $inf = @($k | Get-ChildItem -Recurse -Filter *.inf).Count
+    $g = Tara GeriAl | Where-Object Ad -like 'Bütün sürücüler*'; ($inf -gt 0 -and $g), "$inf surucu, Geri Al satiri: $($g.Ad) $n" }
+Bak 'Haftalik kontrol' {
+    ConvertTo-Json -InputObject @() | Set-Content $HaftalikDosyasi -Encoding UTF8
+    HaftalikAyarla $true; $acik = HaftalikAcik; $g = Get-ScheduledTask $HaftalikGorev; Start-ScheduledTask $HaftalikGorev; Start-Sleep 5
+    $s = [Diagnostics.Stopwatch]::StartNew(); while ((Get-ScheduledTask $HaftalikGorev).State -eq 'Running' -and $s.Elapsed.TotalMinutes -lt 6) { Start-Sleep -Milliseconds 500 }
+    Start-Sleep 1; $e = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $b = New-Object Drawing.Bitmap $e.Width, $e.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save("$cikis\bildirim.png")
+    $kod = (Get-ScheduledTaskInfo $HaftalikGorev).LastTaskResult; $say = @(Get-Content $HaftalikDosyasi -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ }).Count
+    HaftalikAyarla $false; $kapali = !(HaftalikAcik)
+    ($acik -and $kapali -and $kod -eq 0 -and $say -gt 0), "$([int]$s.Elapsed.TotalSeconds) sn, sonuc $kod, bulunan $say, yetki $($g.Principal.RunLevel), kapaninca silindi: $kapali. Bildirim: bildirim.png" }
+if (!(Get-Command winget -CommandType Application -ErrorAction SilentlyContinue)) {
+    Yaz "BILGI       winget yokken: $(Ozet (Tara ProgGuncel))"
+    try { $null = Install-PackageProvider NuGet -Force; Install-Module Microsoft.WinGet.Client -Force -Repository PSGallery; Repair-WinGetPackageManager -Force -Latest | Out-Null } catch { Yaz "BILGI       winget kurulumu: $_" }
+    $env:Path += ";$env:LOCALAPPDATA\Microsoft\WindowsApps"
+}
+Bak 'Program guncelleme' {
+    & winget install --id 7zip.7zip --version 24.09 --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity | Out-File "$cikis\winget-kur.txt" -Encoding utf8
+    $dosya = "$env:ProgramFiles\7-Zip\7z.exe"; $once = (Get-Item $dosya).VersionInfo.ProductVersion
+    $s = Tara ProgGuncel | Where-Object Ad -like '7-Zip*'; if (!$s) { throw "satir yok: $(Ozet (Tara ProgGuncel))" }
+    $n = Calistir ProgGuncel $s.Komut 6; $sonra = (Get-Item $dosya).VersionInfo.ProductVersion; $kalan = [bool](Tara ProgGuncel | Where-Object Ad -like '7-Zip*'); $o = OnarimSonucu ProgGuncel $s.Ad $s.Komut $script:kayit $kalan $false
+    ($o.Iyi -and !$kalan -and [version]$sonra -gt [version]$once), "$once -> $sonra, program: $($o.Durum) $n" }
+Bak 'Olmayan programin guncellenmesi hata verir' { $null = Calistir ProgGuncel "${yukle}ProgramGuncelle 'Yok.BoyleProgram'"; $o = OnarimSonucu ProgGuncel 'Yok' "ProgramGuncelle 'Yok.BoyleProgram'" $script:kayit $true $false; (!$o.Iyi), "$($o.Durum): $($o.Sebep) $($o.Oneri)" }
+Dene 'Guc tasarrufu plani' Yavas 'Güç planı' { & powercfg.exe /setactive a1841308-3541-4fab-bc81-f71556f20b4a; if ($LASTEXITCODE) { throw 'plan yok' } }
+foreach ($x in 'microphone', 'webcam') { RegYaz "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$x" Value Deny String }
+Bak 'Kapali mikrofon ve kamera izni' { $r = @(Tara Izin | Where-Object Ad -like '*izni'); ($r.Count -eq 2), (Ozet $r) }
+foreach ($x in 'microphone', 'webcam') { RegYaz "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$x" Value Allow String }
+foreach ($x in 'Degisim', 'Donanim') { Yaz "BILGI       $x`: $(Ozet (Tara $x))" }
+
 # ---- DISK, SISTEM, DONANIM
 Dene 'TRIM kapali' Trim '.' { & fsutil.exe behavior set DisableDeleteNotify 1 }
 Dene 'Hatali isaretli surucu (sanal disk)' DosyaSistemi 'V:' {
@@ -202,6 +248,7 @@ if ($ag) { Dene 'Yanlis DNS sunucusu' Internet '.' { Set-DnsClientServerAddress 
 
 YalnizKomut 'Winsock / IP sifirlama' Internet 'netsh winsock reset; netsh int ip reset'
 
+HaftalikAyarla $true; ProgramEngelle $curl   # kaldirma bunlari da silmeli
 $p = Start-Process "$yer\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru; $null = $p.WaitForExit(120000); Start-Sleep 3
-Yaz "`r`nKaldirma: $(if (Test-Path "$yer\OSysDoc.exe") { 'KALDI' } else { 'GECTI' }); Kayitlar duruyor: $(Test-Path "$yer\Kayitlar")"
+Yaz "`r`nKaldirma: $(if (Test-Path "$yer\OSysDoc.exe") { 'KALDI' } else { 'GECTI' }); Kayitlar duruyor: $(Test-Path "$yer\Kayitlar"); haftalik gorev silindi: $(!(Get-ScheduledTask $HaftalikGorev -ErrorAction SilentlyContinue)); engeller silindi: $(!(Get-NetFirewallRule -Group OSysDoc -ErrorAction SilentlyContinue))"
 Yaz "Bitti: $(Get-Date -Format 'HH:mm')"; Set-Content "$cikis\bitti.txt" 'tamam'

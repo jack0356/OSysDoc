@@ -10,11 +10,16 @@
 
 ## What it does
 
-- **Health:** about 50 checks of drivers, disks, system files, the registry, services, Windows Update, the network and security. Each result is rated Healthy, Attention or Urgent.
+- **Health:** about 50 checks of drivers, disks, system files, the registry, services, Windows Update, the network and security. Each result is rated Healthy, Attention or Urgent, with problems at the top of the list.
+- **Diagnosis:** choose what is wrong ("No sound", "The computer is slow", "The printer does not work") and OSysDoc runs only the related checks. *What Changed?* puts crashes of the last 30 days next to the updates, drivers and programs installed just before them.
 - **Repair:** every repair shows the exact command before it runs. Repair one item, or tick several and let them run one after another.
-- **Maintenance:** newer drivers from Microsoft's catalog (the old driver is backed up first), temporary files, registry leftovers, large folders and duplicate files.
-- **System:** installed programs, startup items and privacy settings. Privacy changes can be undone.
-- **Restore:** backups made before a registry entry was deleted, with a button to put back what is missing.
+- **Maintenance:** newer drivers from Microsoft's catalog (the old driver is backed up first), newer versions of your programs through winget, temporary files, registry leftovers, large folders and duplicate files.
+- **System:** installed programs, startup items, privacy settings and hardware details. Privacy changes can be undone.
+- **Firewall:** see which programs are online and block one with a click, using Windows' own firewall. Everything else stays allowed; it does not block by default.
+- **Restore:** backups made before a registry entry was deleted, with a button to put back what is missing, and a backup of all vendor drivers.
+- **Weekly check:** off by default. If you turn it on, a Windows task scans once a week and shows a notification only when there is a new problem. It repairs nothing.
+
+![Choosing what is wrong](resimler/diagnosis.png)
 
 After a repair, OSysDoc scans the item again and says whether it is fixed, still broken (and why), or waiting for a restart.
 
@@ -22,7 +27,7 @@ Scanning changes nothing. A restore point is requested before the first repair, 
 
 ## Install
 
-Download `OSysDoc-Setup-0.9.2-beta.exe` from [Releases](../../releases) and run it. It needs Windows 11 (x64) and administrator permission.
+Download `OSysDoc-Setup-0.10.0-beta.exe` from [Releases](../../releases) and run it. It needs Windows 11 (x64) and administrator permission.
 
 The setup file is not digitally signed, so Windows SmartScreen may warn you. Choose *More info*, then *Run anyway*, only if you downloaded it from this page.
 
@@ -30,7 +35,7 @@ To uninstall, open Windows *Settings > Apps > Installed apps* and remove OSysDoc
 
 ## Privacy
 
-OSysDoc sends no data about you or your computer to its developer. It goes online only to test the connection, compare the clock with `time.windows.com`, ask Microsoft for newer drivers and read the latest version number from `api.github.com`. It never downloads or installs an update by itself. Like any web request, these show your IP address to the service that answers. Reports and backups stay in the `Kayitlar` folder next to the program.
+OSysDoc sends no data about you or your computer to its developer. It goes online only to test the connection, compare the clock with `time.windows.com`, ask Microsoft for newer drivers read the latest version number from `api.github.com` and, in the *Updates* menu, let Windows' own `winget` look for newer versions of your programs. Drivers and programs are downloaded only when you press the button; OSysDoc never updates itself. The weekly check, if you turn it on, makes the same connection, clock and version requests. Like any web request, these show your IP address to the service that answers. Reports and backups stay in the `Kayitlar` folder next to the program.
 
 *Report a Problem* prepares a text with paths, account and computer names, e-mail and network addresses removed, and shows it to you first. Nothing is sent: you paste it into a GitHub issue yourself, and issues are public.
 
@@ -62,10 +67,13 @@ Copy `program/Diller/en.txt` to a two-letter name such as `de.txt`, put the lang
 
 **OSysDoc** Windows 11'i (x64) tarar, bulduklarını Sağlam, Dikkat ve Acil diye derecelendirir, sorunları yanındaki düğmeyle onarır.
 
-- **Sağlık:** sürücüler, diskler, sistem dosyaları, kayıt defteri, servisler, güncellemeler, ağ ve güvenlik için yaklaşık 50 kontrol.
-- **Bakım:** sürücü güncelleme, geçici dosyalar, kayıt defteri artıkları, büyük klasörler ve kopya dosyalar.
-- **Sistem:** kurulu programlar, başlangıç öğeleri ve gizlilik ayarları.
-- **Geri Al:** silinmeden önce yedeklenen kayıtlar, eksik olanları geri koyan düğmeyle.
+- **Sağlık:** sürücüler, diskler, sistem dosyaları, kayıt defteri, servisler, güncellemeler, ağ ve güvenlik için yaklaşık 50 kontrol. Sorunlular listenin en üstünde durur.
+- **Teşhis:** "Ses gelmiyor", "Bilgisayar yavaş" gibi derdini seçersin, yalnız ilgili kontroller çalışır. *Ne Değişti?* son 30 günün çökmelerini, hemen öncesinde kurulan güncelleme, sürücü ve programlarla yan yana gösterir.
+- **Bakım:** sürücü güncelleme, winget ile program güncelleme, geçici dosyalar, kayıt defteri artıkları, büyük klasörler ve kopya dosyalar.
+- **Sistem:** kurulu programlar, başlangıç öğeleri, gizlilik ayarları ve donanım bilgisi.
+- **Güvenlik Duvarı:** internete bağlanan programları gösterir, istediğini tek düğmeyle Windows'un kendi güvenlik duvarında engeller. Engellemediklerin açık kalır.
+- **Geri Al:** silinmeden önce yedeklenen kayıtlar, eksik olanları geri koyan düğmeyle; bütün üretici sürücülerinin yedeği.
+- **Haftalık Kontrol:** kapalı gelir. Açarsan haftada bir tarar, yalnız yeni bir sorun varsa bildirim gösterir, hiçbir şeyi onarmaz.
 
 Onarımdan sonra program o maddeyi yeniden tarar; düzeldiğini, düzelmediğini (ve sebebini) ya da yeniden başlatma beklediğini söyler.
 
@@ -73,9 +81,9 @@ Bu bir beta sürümüdür: tek bilgisayarda ve Windows Sandbox'ta denendi. Onar�
 
 Tarama hiçbir şeyi değiştirmez. Her onarım, çalıştıracağı komutu önce gösterir.
 
-Program geliştiricisine hiçbir veri göndermez. İnternete bağlantıyı denemek, saati karşılaştırmak, Microsoft'tan sürücü sormak ve GitHub'dan son sürüm numarasını okumak için çıkar; güncellemeyi kendisi indirip kurmaz. "Sorun Bildir" kişisel bilgileri silinmiş bir metin hazırlar ve önce sana gösterir; GitHub'a sen yapıştırırsın, yazılanları herkes görür.
+Program geliştiricisine hiçbir veri göndermez. İnternete bağlantıyı denemek, saati karşılaştırmak, Microsoft'tan sürücü sormak, GitHub'dan son sürüm numarasını okumak ve Güncellemeler menüsünde Windows'un winget aracıyla programlarının yeni sürümlerine bakmak için çıkar. Sürücü ve programlar ancak sen düğmeye basınca iner; OSysDoc kendini güncellemez. Haftalık kontrolü açarsan o da bağlantı, saat ve sürüm için aynı yerlere çıkar. "Sorun Bildir" kişisel bilgileri silinmiş bir metin hazırlar ve önce sana gösterir; GitHub'a sen yapıştırırsın, yazılanları herkes görür.
 
-**Kurulum:** [Releases](../../releases) sayfasından `OSysDoc-Setup-0.9.2-beta.exe` dosyasını indirip çalıştır. Dosya dijital imzalı olmadığı için Windows uyarı gösterebilir.
+**Kurulum:** [Releases](../../releases) sayfasından `OSysDoc-Setup-0.10.0-beta.exe` dosyasını indirip çalıştır. Dosya dijital imzalı olmadığı için Windows uyarı gösterebilir.
 
 **Yapım:** Fikir ve yönlendirme [jack0356](https://github.com/jack0356). Claude Opus 5.6 (Anthropic) ile yazılmıştır.
 

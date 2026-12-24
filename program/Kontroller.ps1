@@ -2,7 +2,7 @@
 # Tarama bloklari hicbir seyi degistirmez; yalnizca okur. Degisiklik sadece Komut metni calistirilinca olur.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$Surum = '0.9.2'   # kurulum\OSysDoc.iss ve baslatici.cs ile ayni olmali
+$Surum = '0.10.0'   # kurulum\OSysDoc.iss ve baslatici.cs ile ayni olmali
 $KayitKlasoru = Join-Path $PSScriptRoot 'Kayitlar'
 $OnarimDosyasi = Join-Path $KayitKlasoru 'onarimlar.json'
 $YoneticiMi = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -68,13 +68,15 @@ function OnarimSonucu([string]$Id, [string]$Ad, [string]$Komut, $Kayit, [bool]$S
         $durum = 'Düzelmedi'
         $kaynakYok = $Komut.StartsWith('DISM ', 'Ordinal') -and $kod -in '0x800F081F', '0x800F0906', '0x800F0907', '0x800F0950', '0x800F0954'
         $winreYok = $Id -eq 'WinRE' -and !(Test-Path -LiteralPath "$env:windir\System32\Recovery\Winre.wim")
-        $sebep = if ($kaynakYok) { "Windows, onarım için gereken dosyaları bulamadı ($kod)." } elseif ($winreYok) { 'Kurtarma dosyası (Winre.wim) bu bilgisayarda yok.' }
+        $wingetSebep = @{ '0x8A150101' = 'Program şu an açık. Kapatıp yeniden dene.'; '0x8A150103' = 'Program şu an açık. Kapatıp yeniden dene.'; '0x8A150102' = 'Başka bir kurulum sürüyor. Bitince yeniden dene.'; '0x8A150107' = 'İnternet bağlantısı yok.'; '0x8A15010A' = 'Önce bilgisayarı yeniden başlatmak gerekiyor.'; '0x8A15010C' = 'Kurulum iptal edildi.' }["$kod"]
+        $sebep = if ($wingetSebep) { $wingetSebep } elseif ($kaynakYok) { "Windows, onarım için gereken dosyaları bulamadı ($kod)." } elseif ($winreYok) { 'Kurtarma dosyası (Winre.wim) bu bilgisayarda yok.' }
             elseif ($Kayit.Hata) { "Windows'un yanıtı: $($Kayit.Hata)" } elseif ($Durdu) { 'Komut bir hata yüzünden yarıda durdu.' } elseif ($kod) { "Komut hata koduyla bitti: $kod." } else { 'Komut hatasız bitti ama sorun sürüyor.' }
         # Windows'u yeniden yuklemek, havuz icin dondurulan suruculeri degistirebilir.
-        $oneri = if (($kaynakYok -or $winreYok) -and !(HavuzKilidiAktif)) { 'Ayarlar > Sistem > Kurtarma bölümündeki "Windows Update kullanarak sorunları düzelt" seçeneği Windows dosyalarını yeniler; programların ve dosyaların kalır.' }
+        $oneri = if ($Id -eq 'ProgGuncel') { if (!$wingetSebep) { 'Programı kendi içinden veya kendi sitesinden güncelle.' } } elseif (($kaynakYok -or $winreYok) -and !(HavuzKilidiAktif)) { 'Ayarlar > Sistem > Kurtarma bölümündeki "Windows Update kullanarak sorunları düzelt" seçeneği Windows dosyalarını yeniler; programların ve dosyaların kalır.' }
             else { 'Bilgisayarı yeniden başlatıp yeniden tara. Sürerse "Sorun Bildir" ile rapor gönder.' }
     }
-    [pscustomobject]@{ Id = $Id; Ad = $Ad; Durum = $durum; Sebep = $sebep; Oneri = $oneri }
+    $iyi = !$Suruyor; if ($Id -eq 'ProgGuncel') { $durum = @{ 'Düzeldi' = 'Güncellendi'; 'Düzelmedi' = 'Güncellenmedi' }[$durum]; if (!$durum) { $durum = 'Yeniden başlatma bekliyor' } }
+    [pscustomobject]@{ Id = $Id; Ad = $Ad; Iyi = $iyi; Durum = $durum; Sebep = $sebep; Oneri = $oneri }
 }
 
 # ---- GERI AL
@@ -345,6 +347,106 @@ function ProgramSatiri($p) {
     $s
 }
 
+# ---- PROGRAM GUNCELLEME (winget)
+# Tablonun basliklari Windows diline gore degisir; satirlar sagdan okunur: ad, kimlik, surum, yeni surum.
+function WingetSatirlari([string[]]$Satirlar) {
+    foreach ($s in $Satirlar) { if ($s -match '^(.+?)\s+([^\s.…]+(?:\.[^\s.…]+)+)\s+((?:[<>] )?\S+)\s+(\S*\d\S*)\s*$') { [pscustomobject]@{ Ad = $Matches[1].Trim(); Kimlik = $Matches[2]; Surum = $Matches[3]; Yeni = $Matches[4] } } }
+}
+function WingetListe {
+    $b = New-Object Diagnostics.ProcessStartInfo (Get-Command winget -CommandType Application | Select-Object -First 1).Source, 'upgrade --source winget --disable-interactivity'
+    $b.UseShellExecute = $false; $b.CreateNoWindow = $true; $b.RedirectStandardOutput = $true; $b.StandardOutputEncoding = [Text.Encoding]::UTF8
+    $p = [Diagnostics.Process]::Start($b); $m = $p.StandardOutput.ReadToEndAsync()
+    if (!$p.WaitForExit(90000)) { $p.Kill(); throw 'winget yanıt vermedi.' }
+    $m.Result
+}
+function ProgramGuncelle([string]$Kimlik) {
+    winget upgrade --id $Kimlik --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
+    if ($LASTEXITCODE -eq 0x8A150109) { $global:OSysYeniden = $true }
+}
+
+# ---- NE SORUNUN VAR? Secilen sikayetle ilgili kontroller calisir. Oneri: hicbir sey bulunamazsa denenecek adim.
+$Sikayetler = @(
+    @{ Id = 'Ses'; Ad = 'Ses gelmiyor'; Idler = 'Ses','ServisTemel','Aygit'; Oneri = 'Sorun sürerse hoparlörü başka bir girişe tak ve programın kendi ses ayarına bak.' }
+    @{ Id = 'Internet'; Ad = 'İnternet yok veya yavaş'; Idler = 'Kablosuz','Internet','Proxy','Hosts','ServisTemel','Duvar','Aygit'; Oneri = 'Sorun sürerse modemi kapatıp bir dakika sonra aç; başka bir cihazda da yoksa sorun modemde veya hattadır.' }
+    @{ Id = 'Yavas'; Ad = 'Bilgisayar yavaş'; Idler = 'Yavas','Bellek','Acilis','BosAlan','DiskSaglik','DiskAsinma','DiskOlay','Trim','ArkaPlan'; Oneri = 'Yavaşladığı anda yeniden bak; o an bilgisayarı yoran program burada görünür.' }
+    @{ Id = 'Mavi'; Ad = 'Mavi ekran çıkıyor veya kendiliğinden kapanıyor'; Idler = 'MaviEkran','Degisim','Whea','Ekran','DiskSaglik','DiskOlay','Aygit','Imza'; Oneri = 'Sorun sürerse bellek testi yap, bilgisayarın içini tozdan temizle ve güç kaynağını kontrol ettir.' }
+    @{ Id = 'Program'; Ad = 'Programlar açılmıyor veya çöküyor'; Idler = 'Cokme','Degisim','RegExe','RegKisit','RegPath','Appx','Dism'; Oneri = 'Yalnız bir program çöküyorsa onu kaldırıp yeniden kur.' }
+    @{ Id = 'Guncelleme'; Ad = 'Windows güncellenmiyor'; Idler = 'WuHata','WuYeniden','WuAyar','WuTarih','ServisKapali','BosAlan','Dism','Saat','Internet'; Oneri = 'Bilgisayarı yeniden başlat, sonra Ayarlar > Windows Update bölümünden yeniden dene.' }
+    @{ Id = 'Yazici'; Ad = 'Yazıcı çalışmıyor'; Idler = 'YaziciDurum','Yazici','ServisKapali','Aygit'; Oneri = 'Yazıcıyı kapatıp aç. Sürerse Ayarlar bölümünden kaldırıp yeniden ekle.' }
+    @{ Id = 'Kamera'; Ad = 'Mikrofon veya kamera çalışmıyor'; Idler = 'Izin','ServisTemel','Aygit'; Oneri = 'Kullandığın programın ayarında doğru mikrofon ve kameranın seçili olduğuna bak.' }
+    @{ Id = 'Oyun'; Ad = 'Oyunlar takılıyor veya ekran titriyor'; Idler = 'Ekran','Yavas','Bellek','Whea','DiskSaglik','Aygit'; Oneri = 'Sorun sürerse ekran kablosunu değiştir ve oyunun grafik ayarını düşür.' }
+    @{ Id = 'Baslat'; Ad = 'Başlat menüsü veya Microsoft Store açılmıyor'; Idler = 'Appx','Dism','ServisTemel','ServisKapali','RegAcilis'; Oneri = 'Sorun sürerse yeni bir Windows kullanıcısı açıp orada dene.' }
+    @{ Id = 'Yer'; Ad = 'Diskte yer kalmadı'; Idler = 'BosAlan','Cop','Kalinti'; Oneri = 'Neyin yer kapladığını Bakım > Disk menüsünde görebilirsin.' }
+    @{ Id = 'Virus'; Ad = 'Virüs olabilir diye şüpheleniyorum'; Idler = 'Antivirus','Duvar','RegAcilis','RegKisit','RegExe','RegBaslangic','Proxy','Hosts','Imza'; Oneri = 'Bu kontroller virüs taraması yerine geçmez. Windows Güvenliği''nden tam tarama yap.' }
+)
+$SesKodu = @"
+using System; using System.Runtime.InteropServices;
+[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class OSysSesAygitlari { }
+[Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IOSysSesListe { int a(); [PreserveSig] int Varsayilan(int yon, int rol, out IOSysSesAygit d); }
+[Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IOSysSesAygit { [PreserveSig] int Ac(ref Guid id, int baglam, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
+[Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IOSysSesDuzeyi { int a(); int b(); int c(); int d(); int e(); int f(); [PreserveSig] int Duzey(out float x); int g(); int h(); int i(); int j(); int k(); [PreserveSig] int Sessiz(out bool x); }
+public static class OSysSes {
+    // Varsayilan hoparlorun ses duzeyi (0-100); sessizdeyse 0, aygit yoksa -1.
+    public static int Duzey() {
+        IOSysSesAygit d; if (((IOSysSesListe)(object)new OSysSesAygitlari()).Varsayilan(0, 0, out d) != 0) return -1;
+        Guid g = typeof(IOSysSesDuzeyi).GUID; object o; if (d.Ac(ref g, 23, IntPtr.Zero, out o) != 0) return -1;
+        var v = (IOSysSesDuzeyi)o; bool s; float f; v.Sessiz(out s); v.Duzey(out f); return s ? 0 : (int)Math.Round(f * 100);
+    }
+}
+"@
+# Ses uclarini kayit defterinden okur. Yon: Render (hoparlor) veya Capture (mikrofon). Durum: 1 etkin, 2 kapatilmis.
+function SesUclari([string]$Yon) {
+    foreach ($a in Get-ChildItem "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\$Yon" -ErrorAction SilentlyContinue) {
+        $p = Get-Item -LiteralPath "$($a.PSPath)\Properties" -ErrorAction SilentlyContinue
+        if ($p) { [pscustomobject]@{ Durum = [int]$a.GetValue('DeviceState') -band 0xF; Ad = "$($p.GetValue('{a45c254e-df1c-4efd-8020-67d146a850e0},2')) ($($p.GetValue('{b3f8fa53-0004-438e-9003-51a46e139bfc},6')))" } }
+    }
+}
+
+# ---- YEDEK: uretici suruculerinin tamami
+function SuruculeriYedekle {
+    if ((Get-PSDrive (Split-Path $KayitKlasoru -Qualifier).TrimEnd(':')).Free -lt 10GB) { Write-Host (Cevir 'Diskte 10 GB boş yer yok; yedek alınmadı.') -ForegroundColor Red; Start-Sleep 5; return }
+    $yedek = Join-Path $KayitKlasoru ("surucu-tumu-{0:yyyyMMdd-HHmmss}" -f (Get-Date)); $null = New-Item -ItemType Directory $yedek
+    Write-Host (Cevir 'Sürücüler kopyalanıyor; birkaç dakika sürebilir.')
+    pnputil /export-driver * $yedek | Out-Host
+    $n = @(Get-ChildItem -LiteralPath $yedek -Recurse -Filter *.inf).Count
+    if ($n) { Write-Host (Cevir "$n sürücü yedeklendi: $yedek") -ForegroundColor Green }
+    else { Remove-Item -LiteralPath $yedek -Recurse; Write-Host (Cevir 'Yedeklenecek üretici sürücüsü bulunamadı.') -ForegroundColor Yellow; Start-Sleep 5 }
+}
+
+# ---- GUVENLIK DUVARI: secilen programi Windows'un kendi guvenlik duvariyla internete kapatir. Kurallar 'OSysDoc' grubunda durur, yol Description'dadir.
+# Guvenlik duvari baglanti (junction) uzerinden verilen yolu tanimaz; dosyanin gercek yolu gerekir.
+function GercekYol([string]$Yol) {
+    if (!('OSysYol' -as [type])) { Add-Type 'using System; using System.Text; using System.Runtime.InteropServices; public static class OSysYol { [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern int GetFinalPathNameByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle h, StringBuilder s, int n, int f); }' }
+    try { $d = [IO.File]::Open($Yol, 'Open', 'Read', 'ReadWrite, Delete'); $s = New-Object Text.StringBuilder 2048; $n = [OSysYol]::GetFinalPathNameByHandle($d.SafeFileHandle, $s, 2048, 0); $d.Close(); if ($n -and $s.ToString() -match '^\\\\\?\\([A-Z]:\\.+)$') { return $Matches[1] } } catch { }
+    $Yol
+}
+function AgKilitli([string]$Yol) { (HavuzKilidiAktif) -and ((KilitliMi $Yol) -or $Yol -match 'Python311') }
+function ProgramaIzinVer([string]$Yol) { $Yol = GercekYol $Yol; Get-NetFirewallRule -Group OSysDoc -ErrorAction SilentlyContinue | Where-Object Description -eq $Yol | Remove-NetFirewallRule }
+function ProgramEngelle([string]$Yol) {
+    $Yol = GercekYol $Yol
+    $neden = if ($Yol.StartsWith("$env:windir\", 'OrdinalIgnoreCase')) { "Windows'un kendi programı; engellenirse güncelleme ve ağ bozulabilir." } elseif (AgKilitli $Yol) { 'Havuz dönemi bitene kadar kilitli.' }
+    if ($neden) { Write-Host (Cevir $neden) -ForegroundColor Red; Start-Sleep 5; return }
+    ProgramaIzinVer $Yol
+    foreach ($y in 'Outbound','Inbound') { $null = New-NetFirewallRule -DisplayName "OSysDoc: $([IO.Path]::GetFileName($Yol))" -Group OSysDoc -Description $Yol -Program $Yol -Direction $y -Action Block -Profile Any }
+}
+function ProgramSecEngelle {
+    Add-Type -AssemblyName System.Windows.Forms; $p = New-Object Windows.Forms.OpenFileDialog; $p.Filter = '*.exe|*.exe'; $p.InitialDirectory = $env:ProgramFiles
+    if ($p.ShowDialog((New-Object Windows.Forms.Form -Property @{ TopMost = $true })) -eq 'OK') { ProgramEngelle $p.FileName }
+}
+
+# ---- HAFTALIK KONTROL (Haftalik.ps1). Yalniz kullanici acarsa vardir; arka planda surekli calismaz.
+$HaftalikGorev = 'OSysDoc haftalik kontrol'; $HaftalikDosyasi = Join-Path $KayitKlasoru 'haftalik.json'
+function HaftalikAcik { [bool]@(Get-ScheduledTask -TaskName $HaftalikGorev -ErrorAction SilentlyContinue | Where-Object { "$($_.Actions.Arguments)".Contains($PSScriptRoot) }).Count }
+function HaftalikAnahtar($s) { "$($s.Id)|$($s.Ad)|$($s.Derece)" }
+function HaftalikAyarla([bool]$Acik) {
+    if (!$Acik) { Unregister-ScheduledTask -TaskName $HaftalikGorev -Confirm:$false; return }
+    # Yonetici yetkisi yalniz Program Files'ta: baska klasordeki betigi herkes degistirebilir.
+    $duzey = if ($PSScriptRoot.StartsWith("$env:ProgramFiles\", 'OrdinalIgnoreCase')) { 'Highest' } else { 'Limited' }
+    $null = Register-ScheduledTask -TaskName $HaftalikGorev -Force -Action (New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$PSScriptRoot\Haftalik.ps1`"") `
+        -Trigger (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At '12:00') -Principal (New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel $duzey) `
+        -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 20))
+}
+
 # ---- DISK ANALIZI. Yalnizca okur. Kopya aramasi program, oyun, proje ve yedek klasorlerine girmez.
 $DiskKodu = @'
 using System; using System.Collections.Generic; using System.IO; using System.Linq; using System.Runtime.InteropServices; using System.Security.Cryptography; using System.Threading.Tasks;
@@ -534,6 +636,11 @@ $Kontroller = $OzelKontroller + @(
     $no = @(Olaylar System disk @(7,11,51,153) $b | ForEach-Object { if ("$($_.Properties[0].Value)" -match 'Harddisk(\d+)') { [int]$Matches[1] } } | Select-Object -Unique)
     $hangi = @(foreach ($n in $no) { "Disk $n (şu an: $((Get-Disk -Number $n -ErrorAction SilentlyContinue).FriendlyName))." }) -join ' '
     Sonuc $(if ($agir) {'Kötü'} else {'Orta'}) "Son 30 günde $agir ciddi, $hafif geçici disk hatası. $hangi Yedek al, bağlantıyı kontrol et." 'Start-Process eventvwr.msc' 'Aç' } }
+@{ Id='BelgeYedegi'; Kategori='Disk ve Depolama'; Ad='Belgelerin yedeği'; Tara={
+    $belge = [Environment]::GetFolderPath('MyDocuments')
+    if ($env:OneDrive -and $belge.StartsWith($env:OneDrive, 'OrdinalIgnoreCase')) { return Sonuc 'İyi' "Belgeler OneDrive'a yedekleniyor." }
+    if (Test-Path "$env:LOCALAPPDATA\Microsoft\Windows\FileHistory\Configuration\Config*.xml") { return Sonuc 'İyi' 'Dosya Geçmişi açık.' }
+    Sonuc 'Orta' "Belgeler klasörü OneDrive veya Dosya Geçmişi ile yedeklenmiyor; disk bozulursa kaybolur. Başka yolla yedekliyorsan yoksayabilirsin." 'Start-Process ms-settings:backup' 'Aç' } }
 @{ Id='Trim'; Kategori='Disk ve Depolama'; Ad='SSD TRIM'; Tara={
     if ((Deger 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' 'DisableDeleteNotification') -eq 1) {
         Sonuc 'Orta' 'TRIM kapalı; SSD zamanla yavaşlar.' 'fsutil behavior set DisableDeleteNotify 0' -Toplu
@@ -721,6 +828,87 @@ $Kontroller = $OzelKontroller + @(
         else { Arac 'Kapalı' $a.Ad 'Zaten kapalı.' }
     } } }
 
+@{ Id='ProgGuncel'; Kategori='Güncellemeler: winget deposundan. Güncelleyince programın lisans koşullarını kabul etmiş olursun'; Ad='Program sürümleri'; Arac=$true; Tara={
+    if (!(Get-Command winget -CommandType Application -ErrorAction SilentlyContinue)) {
+        return Sonuc 'Bilgi' "Program güncellemeleri için winget gerekir. Microsoft Store'dan App Installer'ı kur." "Start-Process 'ms-windows-store://pdp/?productid=9NBLGGH4NNS1'" 'Aç' }
+    $l = @(WingetSatirlari ((WingetListe) -split "`r?`n") | Sort-Object Ad)
+    if (!$l) { return Arac 'Bilgi' 'Programlar güncel' 'winget deposunda daha yeni sürüm bulunamadı. Depoda olmayan programlar burada görünmez.' }
+    foreach ($p in $l) {
+        $s = Arac 'Yeni sürüm' $p.Ad "$($p.Surum) kurulu, $($p.Yeni) çıktı. Açıksa önce programı kapat." "ProgramGuncelle $(Tirnak $p.Kimlik)" 'Güncelle'
+        if ((HavuzKilidiAktif) -and ($p.Kimlik -match '^Python\.(Python\.3\.11|Launcher)$|VCRedist\.2015')) { $s.Komut = ''; $s.Tur = 'Kilitli'; $s.Bulgu += ' Havuz dönemi bitene kadar kilitli.' }
+        $s
+    } } }
+@{ Id='Sikayet'; Kategori='Ne Sorunun Var?'; Ad='Şikâyetler'; Arac=$true; Tara={
+    foreach ($x in $Sikayetler) {
+        $s = Sonuc 'Sor' (@($Kontroller | Where-Object { $_.Id -in $x.Idler } | ForEach-Object { Cevir $_.Ad }) -join ', ') "SikayetBak '$($x.Id)'" 'Aç' -Ad $x.Ad
+        $s | Add-Member Dugme 'Bak'; $s
+    } } }
+@{ Id='Degisim'; Kategori='Ne Değişti?'; Ad='Son 30 günün değişiklikleri ve hataları'; Arac=$true; Tara={
+    $b = (Get-Date).AddDays(-30); $sorun = New-Object Collections.Generic.List[object]; $degisen = New-Object Collections.Generic.List[object]
+    function Ekle($Nereye, [datetime]$Z, [string]$Tur, [string]$Ne) { $Nereye.Add([pscustomobject]@{ Z = $Z; Gun = $Z.Date; Tur = $Tur; Ne = $Ne.Replace('&&', '&') }) }
+    foreach ($o in Olaylar System 'Microsoft-Windows-WER-SystemErrorReporting' 1001 $b) { Ekle $sorun $o.TimeCreated 'Mavi ekran' $(if ("$($o.Properties[0].Value)" -match '0x0*([0-9a-f]+)') { "0x$($Matches[1].ToUpper())" }) }
+    foreach ($o in Olaylar System 'Microsoft-Windows-Kernel-Power' 41 $b) { Ekle $sorun $o.TimeCreated 'Beklenmedik kapanma' '' }
+    foreach ($o in Olaylar System Display 4101 $b) { Ekle $sorun $o.TimeCreated 'Ekran sürücüsü çöktü' '' }
+    foreach ($x in Olaylar Application 'Application Error' 1000 $b | Group-Object { "$($_.TimeCreated.Date) $($_.Properties[0].Value)" } | Where-Object Count -ge 3) { Ekle $sorun $x.Group[-1].TimeCreated 'Çöken program' "$($x.Group[0].Properties[0].Value)" }
+    # Store uygulamalari ve gunluk virus tanimlari sayilmaz.
+    foreach ($o in Olaylar System 'Microsoft-Windows-WindowsUpdateClient' 19 $b) { $ad = "$($o.Properties[0].Value)"; if ($ad -notmatch '^[0-9A-Z]{12}-|KB2267602') { Ekle $degisen $o.TimeCreated 'Windows güncellemesi' $ad } }
+    $msi = @(Olaylar Application MsiInstaller 1033 $b | Where-Object { "$($_.Properties[3].Value)" -eq '0' }); foreach ($o in $msi) { Ekle $degisen $o.TimeCreated 'Kurulan program' "$($o.Properties[0].Value) $($o.Properties[1].Value)" }
+    foreach ($o in Olaylar Application MsiInstaller 1034 $b | Where-Object { "$($_.Properties[3].Value)" -eq '0' }) { Ekle $degisen $o.TimeCreated 'Kaldırılan program' "$($o.Properties[0].Value)" }
+    foreach ($p in KuruluProgramlar | Where-Object { !$_.Msi -and $_.Tarih -match '^\d{8}$' }) { $z = [datetime]::MinValue; if ([datetime]::TryParseExact($p.Tarih, 'yyyyMMdd', [Globalization.CultureInfo]::InvariantCulture, 'None', [ref]$z) -and $z -ge $b.Date) { Ekle $degisen $z 'Kurulan program' $p.Ad } }
+    $aygit = @{}; foreach ($x in Get-CimInstance Win32_PnPSignedDriver -Property DeviceName, InfName) { if ($x.InfName -and $x.DeviceName -and !$aygit[$x.InfName]) { $aygit[$x.InfName] = $x.DeviceName } }
+    foreach ($o in Olaylar 'Microsoft-Windows-Kernel-PnP/Configuration' 'Microsoft-Windows-Kernel-PnP' 400 $b) {
+        $v = @{}; foreach ($x in ([xml]$o.ToXml()).Event.EventData.Data) { $v[$x.Name] = $x.'#text' }
+        if ("$($v.DriverName)" -like 'oem*') { Ekle $degisen $o.TimeCreated 'Yeni sürücü' "$(if ($aygit[$v.DriverName]) { $aygit[$v.DriverName] } else { $v.DriverProvider }) $($v.DriverVersion)" }
+    }
+    function Liste($l) { $a = @($l.Ne | Select-Object -Unique); "$(($a | Select-Object -First 8) -join ', ')$(if ($a.Count -gt 8) { " +$($a.Count - 8)" })" }
+    if (!$sorun.Count) { Arac 'Bilgi' 'Çökme yok' 'Son 30 günde mavi ekran, ani kapanma veya sık çöken program yok.' }
+    foreach ($gun in @(@($sorun; $degisen) | ForEach-Object Gun | Sort-Object -Descending -Unique)) {
+        $s = @($sorun | Where-Object Gun -eq $gun); $n = @($degisen | Where-Object Gun -eq $gun)
+        if ($s) {
+            $ilk = ($s | Sort-Object Z)[0].Z; $once = @($degisen | Where-Object { $_.Z -le $ilk -and $_.Z -ge $ilk.AddDays(-3) } | Sort-Object { [array]::IndexOf(@('Yeni sürücü','Windows güncellemesi','Kurulan program','Kaldırılan program'), $_.Tur) }, @{ Expression = 'Z'; Descending = $true })
+            $m = @(foreach ($x in $s | Group-Object Tur) { "$($x.Name) ($($x.Count))$(if ($y = Liste ($x.Group | Where-Object Ne)) { ": $y" })" }) + $(if ($once) { "Önceki 3 günde değişenler: $(Liste $once)"; 'Aynı günlere denk gelmesi kesin kanıt değildir, ilk bakılacak yerdir.' } else { 'Önceki 3 günde kayıtlı bir değişiklik yok; donanımı ve ısınmayı kontrol et.' })
+            Sonuc 'Sorun' ($m -join "`n") 'Start-Process perfmon.exe /rel' 'Aç' -Ad $gun.ToString('dd.MM.yyyy')
+        }
+        if ($n) { Arac 'Değişiklik' $gun.ToString('dd.MM.yyyy') (@(foreach ($x in $n | Group-Object Tur) { "$($x.Name): $(Liste $x.Group)" }) -join "`n") }
+    } } }
+@{ Id='Donanim'; Kategori='Donanım'; Ad='Donanım bilgisi'; Arac=$true; Tara={
+    $c = Get-CimInstance Win32_Processor | Select-Object -First 1; Arac 'Bilgi' 'İşlemci' "$($c.Name.Trim())`n$($c.NumberOfCores) çekirdek, $($c.NumberOfLogicalProcessors) iş parçacığı"
+    $r = @(Get-CimInstance Win32_PhysicalMemory)
+    if ($r) {
+        $hiz = ($r.ConfiguredClockSpeed | Measure-Object -Minimum).Minimum; $olasi = ($r.Speed | Measure-Object -Minimum).Minimum
+        Arac 'Bilgi' 'Bellek (RAM)' "$([Math]::Round(($r.Capacity | Measure-Object -Sum).Sum / 1GB)) GB, $($r.Count) parça$(if ($hiz) { ", $hiz MT/s" })`n$(($r | ForEach-Object { "$($_.Manufacturer) $($_.PartNumber)".Trim() } | Select-Object -Unique) -join ', ')$(if ($hiz -and $olasi -gt $hiz) { "`nBellek $olasi MT/s hızı destekliyor ama daha yavaş çalışıyor; BIOS'taki XMP veya EXPO ayarına bak." })"
+    }
+    $vram = @{}; foreach ($k in Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}' -ErrorAction SilentlyContinue | Where-Object PSChildName -match '^\d{4}$') { if ($v = $k.GetValue('HardwareInformation.qwMemorySize')) { $vram["$($k.GetValue('DriverDesc'))"] = [Math]::Round($v / 1GB) } }
+    foreach ($e in Get-CimInstance Win32_VideoController | Where-Object { $_.PNPDeviceID -like 'PCI\*' }) {
+        # Sicaklik yalniz okunur; havuz kosarken ekran kartina soru sorulmaz.
+        $isi = if ($e.PNPDeviceID -like 'PCI\VEN_10DE*' -and !(HavuzKosuyorMu) -and (Get-Command nvidia-smi.exe -ErrorAction SilentlyContinue)) { "$(nvidia-smi.exe --query-gpu=temperature.gpu --format=csv,noheader 2>$null | Select-Object -First 1)" }
+        $s = Arac 'Bilgi' 'Ekran kartı' "$($e.Name)$(if ($vram[$e.Name]) { ", $($vram[$e.Name]) GB" })`nsürüm $($e.DriverVersion)$(if ($isi -match '^\d+$') { "`nsıcaklık $isi°C" })"; $s
+    }
+    foreach ($x in Get-PhysicalDisk | Sort-Object DeviceId) {
+        $g = $x | Get-StorageReliabilityCounter -ErrorAction SilentlyContinue
+        $m = @("$($x.FriendlyName), $([Math]::Round($x.Size / 1GB)) GB, $($x.BusType) $(if ($x.MediaType -ne 'Unspecified') { $x.MediaType })".Trim(); if ($g.Temperature) { "sıcaklık $($g.Temperature)°C" }; if ($null -ne $g.Wear -and $x.MediaType -eq 'SSD') { "aşınma %$($g.Wear)" }; if ($g.PowerOnHours) { "$($g.PowerOnHours) saat çalışmış" })
+        Arac 'Bilgi' "Disk $($x.DeviceId)" ($m -join "`n")
+    }
+    $a = Get-CimInstance Win32_BaseBoard | Select-Object -First 1; $i = Get-CimInstance Win32_BIOS; Arac 'Bilgi' 'Anakart' "$($a.Manufacturer) $($a.Product)`nBIOS $($i.SMBIOSBIOSVersion), $(if ($i.ReleaseDate) { $i.ReleaseDate.ToString('dd.MM.yyyy') })"
+    $ilk = @(Get-CimInstance -Namespace root\wmi BatteryStaticData -ErrorAction SilentlyContinue)[0].DesignedCapacity; $dolu = @(Get-CimInstance -Namespace root\wmi BatteryFullChargedCapacity -ErrorAction SilentlyContinue)[0].FullChargedCapacity
+    if ($ilk -and $dolu) { $y = [Math]::Min(100, [Math]::Round(100 * $dolu / $ilk)); Arac 'Bilgi' 'Pil' "Pil ilk günkü gücünün %$y kadarını tutuyor.$(if ($y -lt 60) { ' Değiştirme zamanı gelmiş olabilir.' })" }
+    Arac 'Bilgi' 'İşlemci sıcaklığı' 'Windows bunu güvenilir biçimde vermez; özel sürücü kurmadan okunamaz.' } }
+@{ Id='AgProgram'; Kategori='Güvenlik Duvarı: engellenen program internete çıkamaz ve kendini güncelleyemez; engeli buradan kaldırabilirsin'; Ad='İnternete bağlanan programlar'; Arac=$true; Tara={
+    if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object { "$($_.Enabled)" -ne 'True' }) { Arac 'Dikkat' 'Windows güvenlik duvarı kapalı' 'Kapalı olduğu sürece buradaki engeller çalışmaz.' }
+    $engelli = @(Get-NetFirewallRule -Group OSysDoc -ErrorAction SilentlyContinue | ForEach-Object Description | Sort-Object -Unique)
+    foreach ($y in $engelli) { Arac 'Engelli' ([IO.Path]::GetFileName($y)) $y "ProgramaIzinVer $(Tirnak $y)" 'İzin Ver' }
+    $yol = @{}; foreach ($p in Get-CimInstance Win32_Process -Property ProcessId, ExecutablePath) { $yol[[int]$p.ProcessId] = $p.ExecutablePath }
+    $bagli = Get-NetTCPConnection -State Established -ErrorAction SilentlyContinue | Where-Object { $_.RemoteAddress -notmatch '^(127\.|::1$)' } | ForEach-Object { if ($y = $yol[[int]$_.OwningProcess]) { GercekYol $y } } |
+        Where-Object { $_ -notin $engelli -and !$_.StartsWith("$env:windir\", 'OrdinalIgnoreCase') } | Group-Object | Sort-Object { [IO.Path]::GetFileName($_.Name) }
+    foreach ($g in $bagli) {
+        $s = Arac 'Bağlı' $(if ($a = "$((Get-Item -LiteralPath $g.Name).VersionInfo.FileDescription)".Trim()) { $a } else { [IO.Path]::GetFileName($g.Name) }) "$($g.Count) açık bağlantı`n$($g.Name)" "ProgramEngelle $(Tirnak $g.Name)" 'Engelle'
+        if (AgKilitli $g.Name) { $s.Komut = ''; $s.Tur = 'Kilitli' }
+        $s
+    }
+    Arac 'Seç' 'Listede olmayan bir program' "Liste yalnız şu an bağlı olanları gösterir; Windows'un kendi hizmetleri gösterilmez. Başka bir programın .exe dosyasını kendin seçebilirsin." 'ProgramSecEngelle' 'Engelle' } }
+@{ Id='SurucuYedek'; Kategori='Geri Al'; Ad='Sürücü yedeği'; Arac=$true; Tara={
+    $n = @(Get-ChildItem -LiteralPath $KayitKlasoru -Filter 'surucu-tumu-*' -Directory -ErrorAction SilentlyContinue).Count
+    Arac 'Yedek' "Bütün sürücüler: $n yedek" "Üretici sürücülerinin tamamını Kayıtlar klasörüne kopyalar; birkaç GB tutabilir. Windows'u yeniden kurmadan önce işe yarar." 'SuruculeriYedekle' 'Yedekle' } }
 @{ Id='GeriAl'; Kategori='Geri Al'; Ad='Yedekler'; Arac=$true; Tara={
     $say = 0; $tarih = { if ($args[0] -match '-(\d{8}-\d{6})') { [datetime]::ParseExact($Matches[1], 'yyyyMMdd-HHmmss', $null).ToString('dd.MM.yyyy HH:mm:ss') } }
     foreach ($f in Get-ChildItem -LiteralPath $KayitKlasoru -Filter 'yedek-*.reg' -File -ErrorAction SilentlyContinue | Sort-Object Name -Descending) {
@@ -733,6 +921,9 @@ $Kontroller = $OzelKontroller + @(
         $say++; $p = @($gecmis | Where-Object { $_.Contains($f.Name) })[0] -split ' \| '
         $s = Sonuc 'Yedek' "Eski sürücü yedekte$(if ("$($p[3])" -match 'eski sürüm ([\d.]+)') { " (sürüm $($Matches[1]))" }). Geri dönmek için Aygıt Yöneticisi'nde aygıtın Sürücü sekmesindeki `"Sürücüyü Geri Al`" düğmesini kullan." 'Start-Process devmgmt.msc' 'Aç' -Ad "$(if ($p[1]) { $p[1] } else { $f.Name }) ($(& $tarih $f.Name))"
         $s
+    }
+    foreach ($f in Get-ChildItem -LiteralPath $KayitKlasoru -Filter 'surucu-tumu-*' -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending) {
+        $say++; Sonuc 'Yedek' "$((KlasorMB $f.FullName).ToString('N0')) MB. Klasörü USB belleğe kopyala. Yeni Windows'ta Aygıt Yöneticisi > Sürücüyü güncelleştir adımında bu klasörü göster." "Start-Process explorer.exe $(Tirnak "`"$($f.FullName)`"")" 'Aç' -Ad "Bütün sürücüler ($(& $tarih $f.Name))"
     }
     # Windows'u geri yuklemek, havuz icin dondurulan ayarlari da degistirebilir.
     if ($YoneticiMi -and !(HavuzKilidiAktif)) {
@@ -923,6 +1114,51 @@ $Kontroller = $OzelKontroller + @(
     $i = @(Get-CimInstance Win32_PrintJob | Where-Object { $_.TimeSubmitted -and $_.TimeSubmitted -lt (Get-Date).AddHours(-1) })
     if (!$i) { return Sonuc 'İyi' 'Takılı yazdırma işi yok.' }
     Sonuc 'Orta' "$($i.Count) iş bir saatten uzun süredir bekliyor. Onarım kuyruktaki tüm işleri siler." 'Stop-Service Spooler -Force; Remove-Item "$env:windir\System32\spool\PRINTERS\*" -Force; Start-Service Spooler' } }
+# ---------------------------------------------------------------- SORULUNCA: yalniz "Ne Sorunun Var?" menusunden calisir
+@{ Id='Ses'; Kategori='Ses, Kamera ve Yazıcı'; Ad='Ses çıkışı'; Sorulunca=$true; Tara={
+    $l = @(SesUclari Render); $kapali = @($l | Where-Object Durum -eq 2)
+    if (!($l | Where-Object Durum -eq 1)) { return Sonuc 'Kötü' $(if ($kapali) { "Hoparlör Windows'ta kapatılmış: $($kapali.Ad -join ', '). Ses ayarından aç." } else { 'Takılı hoparlör veya kulaklık bulunamadı. Kabloyu ve Bluetooth bağlantısını kontrol et.' }) 'Start-Process ms-settings:sound' 'Aç' }
+    if (!('OSysSes' -as [type])) { Add-Type -TypeDefinition $SesKodu }
+    $d = [OSysSes]::Duzey()
+    if ($d -lt 0) { Sonuc 'Bilinmiyor' 'Ses düzeyi okunamadı.' 'Start-Process ms-settings:sound' 'Aç' }
+    elseif ($d -lt 5) { Sonuc 'Kötü' 'Ses kapalı veya çok kısık. Ses ayarından aç.' 'Start-Process ms-settings:sound' 'Aç' }
+    else { Sonuc 'İyi' "Ses açık (%$d). Etkin çıkışlar: $(($l | Where-Object Durum -eq 1).Ad -join ', '). Yanlış çıkış seçiliyse Windows'un ses ayarından değiştir." } } }
+@{ Id='Izin'; Kategori='Ses, Kamera ve Yazıcı'; Ad='Mikrofon ve kamera'; Sorulunca=$true; Tara={
+    $sorun = 0; $kok = 'SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore'
+    foreach ($x in @('microphone','Mikrofon izni'), @('webcam','Kamera izni')) {
+        if ('Deny' -in (Deger "HKLM:\$kok\$($x[0])" Value), (Deger "HKCU:\$kok\$($x[0])" Value), (Deger "HKCU:\$kok\$($x[0])\NonPackaged" Value)) { $sorun++; Sonuc 'Kötü' "Windows gizlilik ayarında kapalı; programlar kullanamaz." "Start-Process ms-settings:privacy-$($x[0])" 'Aç' -Ad $x[1] }
+    }
+    if (!(SesUclari Capture | Where-Object Durum -eq 1)) { $sorun++; Sonuc 'Orta' 'Takılı ve açık mikrofon bulunamadı.' 'Start-Process ms-settings:sound' 'Aç' -Ad 'Mikrofon' }
+    if (!(Get-CimInstance Win32_PnPEntity -Filter "PNPClass='Camera' OR PNPClass='Image'")) { $sorun++; Sonuc 'Orta' 'Takılı kamera bulunamadı.' 'Start-Process ms-settings:camera' 'Aç' -Ad 'Kamera' }
+    if (!$sorun) { Sonuc 'İyi' 'İzinler açık, mikrofon ve kamera takılı.' } } }
+@{ Id='YaziciDurum'; Kategori='Ses, Kamera ve Yazıcı'; Ad='Yazıcı durumu'; Sorulunca=$true; Tara={
+    $y = @(Get-CimInstance Win32_Printer | Where-Object { $_.Name -notmatch 'PDF|XPS|OneNote|Fax' })
+    if (!$y) { return Sonuc 'Orta' "Windows'a eklenmiş yazıcı yok." 'Start-Process ms-settings:printers' 'Aç' }
+    $sorun = 0
+    foreach ($x in $y) {
+        if ($x.WorkOffline) { $sorun++; Sonuc 'Kötü' 'Çevrimdışı görünüyor. Yazıcının açık ve kablosunun takılı olduğunu kontrol et.' 'Start-Process ms-settings:printers' 'Aç' -Ad $x.Name }
+        elseif ($x.PrinterStatus -in 6, 7 -or $x.DetectedErrorState -in 4, 6, 7, 8, 9, 10) { $sorun++; Sonuc 'Orta' 'Hata bildiriyor. Kâğıdı, toneri ve kapağı kontrol et.' 'Start-Process ms-settings:printers' 'Aç' -Ad $x.Name }
+    }
+    if (!$sorun) { Sonuc 'İyi' "$($y.Count) yazıcı hazır görünüyor." } } }
+@{ Id='Kablosuz'; Kategori='Ağ ve İnternet'; Ad='Kablosuz bağlantı'; Sorulunca=$true; Tara={
+    if ((Deger 'HKLM:\SYSTEM\CurrentControlSet\Control\RadioManagement\SystemRadioState' '') -eq 1) { return Sonuc 'Kötü' 'Uçak modu açık; Wi-Fi ve Bluetooth kapalı.' 'Start-Process ms-settings:network-airplanemode' 'Aç' }
+    # Cikti Windows diline gore degisir; yuzde isareti degismez.
+    $g = if ("$(netsh wlan show interfaces 2>$null)" -match '(\d+)%') { [int]$Matches[1] }
+    if ($null -eq $g) { Sonuc 'İyi' 'Uçak modu kapalı. Wi-Fi bağlantısı kullanılmıyor.' }
+    elseif ($g -lt 50) { Sonuc 'Orta' "Wi-Fi sinyali zayıf (%$g). Modeme yaklaş veya kabloyla bağlan." }
+    else { Sonuc 'İyi' "Wi-Fi sinyali yeterli (%$g)." } } }
+@{ Id='Yavas'; Kategori='Kararlılık ve Performans'; Ad='Şu an bilgisayarı yoranlar'; Sorulunca=$true; Tara={
+    $sorun = 0; $n = [Environment]::ProcessorCount; $yuk = @{}; $disk = @{}
+    foreach ($i in 1..3) {
+        foreach ($p in Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Property Name, IDProcess, PercentProcessorTime) { if ($p.Name -notin '_Total','Idle' -and $p.IDProcess -ne $PID) { $yuk[($p.Name -replace '#\d+$')] += $p.PercentProcessorTime / $n / 3 } }
+        foreach ($p in Get-CimInstance Win32_PerfFormattedData_PerfDisk_PhysicalDisk -Property Name, PercentIdleTime) { if ($p.Name -ne '_Total') { $disk[$p.Name] += [Math]::Max(0, 100 - $p.PercentIdleTime) / 3 } }
+        if ($i -lt 3) { Start-Sleep 1 }
+    }
+    foreach ($x in $yuk.GetEnumerator() | Where-Object Value -ge 25 | Sort-Object Value -Descending) { $sorun++; Sonuc 'Orta' "Şu an işlemcinin %$([int]$x.Value) kadarını kullanıyor." 'Start-Process taskmgr.exe' 'Aç' -Ad $x.Key }
+    foreach ($x in $disk.GetEnumerator() | Where-Object Value -ge 90) { $sorun++; Sonuc 'Orta' "Disk şu an %$([int]$x.Value) meşgul. Görev Yöneticisi'nde hangi programın kullandığına bak." 'Start-Process taskmgr.exe' 'Aç' -Ad "Disk $($x.Key)" }
+    if ((Deger 'HKLM:\SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes' ActivePowerScheme) -eq 'a1841308-3541-4fab-bc81-f71556f20b4a') { $sorun++; Sonuc 'Orta' 'Güç tasarrufu planı seçili; bilgisayarı yavaşlatır. Onarım dengeli plana geçer.' 'powercfg /setactive 381b4222-f694-41f0-9685-ff5bb260df2e' -Ad 'Güç planı' }
+    if (!$sorun) { Sonuc 'İyi' 'Şu an işlemciyi veya diski tek başına yoran program yok.' } } }
+
 # ---------------------------------------------------------------- PROGRAMIN KENDISI
 @{ Id='Surum'; Kategori='OSysDoc'; Ad='Program sürümü'; Tara={
     # GitHub'dan yalniz surum numarasi okunur; acilacak adres sabittir.
@@ -952,7 +1188,8 @@ function Invoke-Kontrol($k) {
     else { try { $r = @(& $k.Tara) } catch { $r = Sonuc 'Bilinmiyor' "Kontrol edilemedi: $($_.Exception.Message)" } }
     $kilit = HavuzKilidiAktif
     foreach ($x in $r) {
-        if ($kilit -and $x.Komut -and ($k.Id -eq 'Ekran' -or (KilitliMi "$($x.Ad) $($x.Bulgu) $($x.Komut)"))) {
+        # Zaman cizgisi ve sikayet kontrolleri yalniz ayar sayfasi acar; adi gecen program yuzunden kilitlenmez.
+        if ($kilit -and $x.Komut -and !$k.Sorulunca -and $k.Id -ne 'Degisim' -and ($k.Id -eq 'Ekran' -or (KilitliMi "$($x.Ad) $($x.Bulgu) $($x.Komut)"))) {
             $x.Komut = ''; $x.Tur = 'Kilitli'; $x.Toplu = $false; $x.Bulgu += ' Havuz dönemi bitene kadar kilitli; güncelleme veya değiştirme.'
         }
         [pscustomobject]@{ Id = $k.Id; Kategori = $k.Kategori; Ad = $(if ($x.Ad) { $x.Ad } else { $k.Ad }); Derece = $x.Derece; Bulgu = $x.Bulgu; Komut = $x.Komut; Tur = $x.Tur; Toplu = $x.Toplu; Dugme = "$($x.Dugme)"; Arac = [bool]$k.Arac; Oran = [double]$x.Oran }
