@@ -9,6 +9,7 @@ foreach ($f in 'OSysDoc.exe', 'OSysDoc.ps1', 'Kontroller.ps1', 'Dil.ps1', 'Dille
 
 $null = New-Item -ItemType Directory -Force "$yer\Kayitlar"
 . "$yer\Kontroller.ps1"
+if (!$kur.Name.Contains("-$Surum-")) { throw "Surum numaralari tutmuyor: $($kur.Name), Kontroller.ps1 $Surum" }
 $sonuc = @(foreach ($k in $Kontroller | Where-Object { !$_.Derin -and !$_.Arac }) { Invoke-Kontrol $k })
 $sonuc | Group-Object Derece | ForEach-Object { "$($_.Name): $($_.Count)" }
 $sonuc | Where-Object { $_.Derece -ne 'İyi' } | ForEach-Object { "$($_.Derece) - $($_.Ad): $($_.Bulgu)" }

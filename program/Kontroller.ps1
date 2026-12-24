@@ -2,6 +2,7 @@
 # Tarama bloklari hicbir seyi degistirmez; yalnizca okur. Degisiklik sadece Komut metni calistirilinca olur.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+$Surum = '0.9.2'   # kurulum\OSysDoc.iss ve baslatici.cs ile ayni olmali
 $KayitKlasoru = Join-Path $PSScriptRoot 'Kayitlar'
 $OnarimDosyasi = Join-Path $KayitKlasoru 'onarimlar.json'
 $YoneticiMi = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -42,8 +43,79 @@ function SilmeKomutu([string]$Anahtar, [string]$Ad) {
 }
 # Korumali servislerde (msiserver, BFE...) Set-Service yoneticiye de "erisim engellendi" der; ayar kayit defterine yazilir.
 function ServisKomutu([string]$Ad, [string]$Tip) {
-    "try { Set-Service $Ad -StartupType $Tip -ErrorAction Stop } catch { Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\$Ad' Start $(@{ Automatic = 2; Manual = 3 }[$Tip]) -Type DWord -ErrorAction Stop; Write-Host $(Tirnak (Cevir 'Ayar, bilgisayar yeniden başlatılınca geçerli olur.')) -ForegroundColor Yellow }"
+    "try { Set-Service $Ad -StartupType $Tip -ErrorAction Stop } catch { Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\$Ad' Start $(@{ Automatic = 2; Manual = 3 }[$Tip]) -Type DWord -ErrorAction Stop; `$global:OSysYeniden = `$true; `$Error.Clear(); Write-Host $(Tirnak (Cevir 'Ayar, bilgisayar yeniden başlatılınca geçerli olur.')) -ForegroundColor Yellow }"
 }
+# DISM'in kodu saklanir; yoksa ardindan calisan sfc onu ezer.
+$DismKomutu = 'DISM /Online /Cleanup-Image /RestoreHealth; $dism = $LASTEXITCODE; sfc /scannow'
+
+# ---- ONARIM SONUCU
+# Komutun akisini degistirmeden, pencere kapanirken son hatayi yazar. trap ve try/finally kullanilmaz: hatada durmasi gereken komutu surdurur ya da tersini yaparlar.
+function OnarimMetni([string]$Komut, [string]$KayitDosyasi) {
+    "`$null = Register-EngineEvent PowerShell.Exiting -Action { [IO.File]::WriteAllLines($(Tirnak $KayitDosyasi), [string[]]@(`"`$global:OSysYeniden`", `"`$(if (`$global:dism) { `$global:dism } else { `$global:LASTEXITCODE })`", `"`$(if (`$global:Error.Count) { `$global:Error[0].Exception.Message -replace '\s+', ' ' })`")) }`r`n`$Error.Clear()`r`n$Komut"
+}
+# Kayit yoksa pencere elle kapatilmistir.
+function OnarimKaydi([string]$KayitDosyasi) {
+    if (!(Test-Path -LiteralPath $KayitDosyasi)) { return }
+    $s = @([IO.File]::ReadAllLines($KayitDosyasi)) + '', '', ''
+    [pscustomobject]@{ Yeniden = $s[0] -eq 'True'; Kod = $(if ($s[1]) { [long]$s[1] } else { 0 }); Hata = $s[2].Trim() }
+}
+# Suruyor: onarimdan sonraki taramada sorun hala var. Durdu: komut hata yuzunden yarida kaldi.
+function OnarimSonucu([string]$Id, [string]$Ad, [string]$Komut, $Kayit, [bool]$Suruyor, [bool]$Durdu) {
+    $yeniden = $Kayit.Yeniden -or $Kayit.Kod -in 3010, 1641; $sebep = ''; $oneri = ''; $kod = if ($Kayit.Kod) { '0x{0:X8}' -f ($Kayit.Kod -band 0xFFFFFFFFL) }
+    if (!$Suruyor) { $durum = 'Düzeldi'; if ($yeniden) { $oneri = 'Tam olarak geçerli olması için bilgisayarı yeniden başlat.' } }
+    elseif (!$Durdu -and ($yeniden -or $Komut -match 'netsh|chkdsk')) { $durum = 'Yeniden başlatma bekliyor'; $oneri = 'Bilgisayarı yeniden başlat, sonra yeniden tara.' }
+    else {
+        $durum = 'Düzelmedi'
+        $kaynakYok = $Komut.StartsWith('DISM ', 'Ordinal') -and $kod -in '0x800F081F', '0x800F0906', '0x800F0907', '0x800F0950', '0x800F0954'
+        $winreYok = $Id -eq 'WinRE' -and !(Test-Path -LiteralPath "$env:windir\System32\Recovery\Winre.wim")
+        $sebep = if ($kaynakYok) { "Windows, onarım için gereken dosyaları bulamadı ($kod)." } elseif ($winreYok) { 'Kurtarma dosyası (Winre.wim) bu bilgisayarda yok.' }
+            elseif ($Kayit.Hata) { "Windows'un yanıtı: $($Kayit.Hata)" } elseif ($Durdu) { 'Komut bir hata yüzünden yarıda durdu.' } elseif ($kod) { "Komut hata koduyla bitti: $kod." } else { 'Komut hatasız bitti ama sorun sürüyor.' }
+        # Windows'u yeniden yuklemek, havuz icin dondurulan suruculeri degistirebilir.
+        $oneri = if (($kaynakYok -or $winreYok) -and !(HavuzKilidiAktif)) { 'Ayarlar > Sistem > Kurtarma bölümündeki "Windows Update kullanarak sorunları düzelt" seçeneği Windows dosyalarını yeniler; programların ve dosyaların kalır.' }
+            else { 'Bilgisayarı yeniden başlatıp yeniden tara. Sürerse "Sorun Bildir" ile rapor gönder.' }
+    }
+    [pscustomobject]@{ Id = $Id; Ad = $Ad; Durum = $durum; Sebep = $sebep; Oneri = $oneri }
+}
+
+# ---- GERI AL
+# Yalniz eksik kayitlari geri koyar; yedekten sonra degisen veya yeniden olusan degerlere dokunmaz.
+function YedekYukle([string]$Dosya) {
+    $cikti = New-Object Collections.Generic.List[string]; $k = $null; $atla = $false; $n = 0
+    foreach ($s in [IO.File]::ReadAllLines($Dosya)) {
+        if ($s -match '^\[(.+)\]$') { $k = Get-Item -LiteralPath "Registry::$($Matches[1])" -ErrorAction SilentlyContinue; $atla = $false; if (!$k) { $n++ }; $cikti.Add('') }
+        elseif ($s -match '^(@|"((?:[^"\\]|\\.)*)")=') { $ad = if ($Matches[1] -eq '@') { '' } else { $Matches[2] -replace '\\(.)', '$1' }; $atla = $k -and $k.GetValueNames() -contains $ad; if (!$atla) { $n++ } }
+        if (!$atla) { $cikti.Add($s) }
+    }
+    if ($n) {
+        $gecici = Join-Path $KayitKlasoru 'geri-yukle.reg'; [IO.File]::WriteAllLines($gecici, $cikti, [Text.Encoding]::Unicode)
+        reg import $gecici; $kod = $LASTEXITCODE; Remove-Item -LiteralPath $gecici
+        if ($kod) { Write-Host (Cevir 'Geri yüklenemedi; yedek yerinde duruyor.') -ForegroundColor Red; Start-Sleep 5; return }
+    }
+    $eski = Join-Path $KayitKlasoru 'geri-yuklenen'; $null = New-Item -ItemType Directory -Force $eski; Move-Item -LiteralPath $Dosya $eski -Force
+    Write-Host (Cevir $(if ($n) { 'Geri yüklendi.' } else { 'Yedekteki kayıtların hepsi zaten yerinde; bir şey değişmedi.' })) -ForegroundColor Green
+}
+
+# ---- SORUN RAPORU. Herkese acik bir sayfaya yapistirilacagi icin kisisel bilgi tasimaz; emin olunmayan yer fazladan silinir.
+function KisiselTemizle([string]$m) {
+    $o = 'IgnoreCase, CultureInvariant'
+    $m = [regex]::Replace($m, '[a-z]:\\[^\r\n"<>|]*', '<yol>', $o); $m = [regex]::Replace($m, '\\\\[^\s"]+', '<yol>', $o)
+    # Ayni ad ı/I/i/İ veya O/Ö gibi farkli harflerle yazilmis olabilir.
+    foreach ($x in @($env:USERNAME, (Split-Path $env:USERPROFILE -Leaf), $env:COMPUTERNAME, $env:USERDOMAIN) + "$env:USERNAME".Split(' ') | Where-Object { "$_".Length -gt 2 } | Select-Object -Unique) {
+        $a = [regex]::Escape($x); foreach ($h in 'iıİI','oöOÖ','uüUÜ','sşSŞ','cçCÇ','gğGĞ') { $a = [regex]::Replace($a, "(?<!\\)[$h]", "[$h]") }
+        $m = [regex]::Replace($m, $a, '<ad>', $o)
+    }
+    $m = [regex]::Replace($m, '[\w.+-]+@[\w-]+\.[\w.-]+', '<e-posta>', $o); $m = [regex]::Replace($m, 'S-1-5-[\d-]+|\{?[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\}?', '<kimlik>', $o)
+    [regex]::Replace($m, '\b\d{1,3}(\.\d{1,3}){3}\b|\b([0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b|(?<![\w:])([0-9a-f]{0,4}:){3,7}[0-9a-f]{0,4}', '<adres>', $o)
+}
+# Yalniz bu bilgisayara ait kontroller ve kilitli satirlar rapora girmez.
+function SorunRaporu($Satirlar, [string[]]$Sonuclar) {
+    $v = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+    $m = @("OSysDoc $Surum, Windows $($v.DisplayVersion) ($($v.CurrentBuild).$($v.UBR)) $($v.EditionID), $Dil / $((Get-UICulture).Name)", '')
+    $m += foreach ($x in $Satirlar | Where-Object { !$_.Arac -and $_.Derece -ne 'İyi' -and $_.Tur -ne 'Kilitli' -and $_.Id -notin $OzelKontroller.Id }) { "- $($x.Id) [$(Cevir $(if ($x.Derece -eq 'Orta') { 'Dikkat' } elseif ($x.Derece -eq 'Kötü') { 'Acil' } else { $x.Derece }))] $(Cevir $x.Ad): $(Cevir $x.Bulgu)" }
+    if ($Sonuclar) { $m += @('', '--') + $Sonuclar }
+    KisiselTemizle ($m -join "`r`n")
+}
+
 # Calistirma satirindan program yolunu cikarir; emin olunamazsa $null doner.
 function ProgramYolu([string]$Satir) {
     $s = [Environment]::ExpandEnvironmentVariables($Satir).Trim()
@@ -91,7 +163,7 @@ function SurucuKur([string]$Kimlik) {
         Write-Host (Cevir 'Kuruluyor; aygıt birkaç saniye kesilebilir.')
         $is = $oturum.CreateUpdateInstaller(); $is.Updates = $liste; $r = $is.Install()
         if ($r.ResultCode -notin 2, 3) { throw "Kurulamadı (kod $($r.ResultCode), 0x$('{0:X8}' -f $r.HResult))." }
-        $sonuc = if ($r.RebootRequired) { 'KURULDU, yeniden başlatma gerekiyor' } else { 'KURULDU' }
+        $sonuc = if ($r.RebootRequired) { $global:OSysYeniden = $true; 'KURULDU, yeniden başlatma gerekiyor' } else { 'KURULDU' }
         Write-Host (Cevir $sonuc) -ForegroundColor Green
     } catch {
         $sonuc = "OLMADI: $($_.Exception.Message)"
@@ -475,11 +547,11 @@ $Kontroller = $OzelKontroller + @(
 @{ Id='Dism'; Kategori='Sistem Dosyaları'; Ad='Windows bileşen deposu'; Yonetici=$true; Tara={
     $h = "$((Repair-WindowsImage -Online -CheckHealth).ImageHealthState)"
     if ($h -eq 'Healthy') { Sonuc 'İyi' 'Bozulma kaydı yok (ayrıntılısı derin taramada).' }
-    else { Sonuc 'Kötü' "Bileşen deposu durumu: $h" 'DISM /Online /Cleanup-Image /RestoreHealth; sfc /scannow' -Toplu } } }
+    else { Sonuc 'Kötü' "Bileşen deposu durumu: $h" $DismKomutu -Toplu } } }
 @{ Id='DerinDism'; Kategori='Sistem Dosyaları'; Ad='Bileşen deposu (ayrıntılı)'; Yonetici=$true; Derin=$true; Tara={
     $h = "$((Repair-WindowsImage -Online -ScanHealth).ImageHealthState)"
     if ($h -eq 'Healthy') { Sonuc 'İyi' 'Ayrıntılı taramada bozulma bulunmadı.' }
-    else { Sonuc 'Kötü' "Bileşen deposu durumu: $h" 'DISM /Online /Cleanup-Image /RestoreHealth; sfc /scannow' -Toplu } } }
+    else { Sonuc 'Kötü' "Bileşen deposu durumu: $h" $DismKomutu -Toplu } } }
 @{ Id='DerinSfc'; Kategori='Sistem Dosyaları'; Ad='Korunan sistem dosyaları (SFC)'; Yonetici=$true; Derin=$true; Tara={
     $bas = Get-Date; SfcYorumla ((& sfc.exe /verifyonly) -join ' ') $bas } }
 @{ Id='WinRE'; Kategori='Sistem Dosyaları'; Ad='Kurtarma ortamı (WinRE)'; Yonetici=$true; Tara={
@@ -520,7 +592,7 @@ $Kontroller = $OzelKontroller + @(
 @{ Id='RegKurtarma'; Kategori='Kayıt Defteri'; Ad='Kayıt defteri bozulmaları'; Tara={
     $o = @(Olaylar System 'Microsoft-Windows-Kernel-General' 5 (SonOnarimdanBeri RegKurtarma 30))
     if (!$o) { return Sonuc 'İyi' 'Son 30 günde bozulma kaydı yok.' }
-    Sonuc 'Orta' "$($o.Count) kez bozuk kayıt defteri dosyası Windows tarafından kurtarılmış. Diski de kontrol et." 'DISM /Online /Cleanup-Image /RestoreHealth; sfc /scannow' -Toplu } }
+    Sonuc 'Orta' "$($o.Count) kez bozuk kayıt defteri dosyası Windows tarafından kurtarılmış. Diski de kontrol et." $DismKomutu -Toplu } }
 @{ Id='RegAcilis'; Kategori='Kayıt Defteri'; Ad='Oturum açma ayarları'; Tara={
     $y = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'; $sorun = 0
     $s = Deger $y Shell
@@ -649,6 +721,25 @@ $Kontroller = $OzelKontroller + @(
         else { Arac 'Kapalı' $a.Ad 'Zaten kapalı.' }
     } } }
 
+@{ Id='GeriAl'; Kategori='Geri Al'; Ad='Yedekler'; Arac=$true; Tara={
+    $say = 0; $tarih = { if ($args[0] -match '-(\d{8}-\d{6})') { [datetime]::ParseExact($Matches[1], 'yyyyMMdd-HHmmss', $null).ToString('dd.MM.yyyy HH:mm:ss') } }
+    foreach ($f in Get-ChildItem -LiteralPath $KayitKlasoru -Filter 'yedek-*.reg' -File -ErrorAction SilentlyContinue | Sort-Object Name -Descending) {
+        $anahtar = @([IO.File]::ReadAllLines($f.FullName) | Where-Object { $_ -match '^\[.+\]$' })[0]; if (!$anahtar) { continue }
+        $say++; $anahtar = $anahtar.Trim('[', ']')
+        Arac 'Yedek' "$(Split-Path $anahtar -Leaf) ($(& $tarih $f.Name))" "Silinmeden önce yedeklenen kayıt: $anahtar. Yalnız eksik olanlar geri konur; sonradan değişenlere dokunulmaz." "YedekYukle $(Tirnak $f.FullName)" 'Geri yükle'
+    }
+    $gecmis = @(Get-Content -LiteralPath (Join-Path $KayitKlasoru 'surucu-gecmisi.txt') -Encoding UTF8 -ErrorAction SilentlyContinue)
+    foreach ($f in Get-ChildItem -LiteralPath $KayitKlasoru -Filter 'surucu-yedek-*' -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending) {
+        $say++; $p = @($gecmis | Where-Object { $_.Contains($f.Name) })[0] -split ' \| '
+        $s = Sonuc 'Yedek' "Eski sürücü yedekte$(if ("$($p[3])" -match 'eski sürüm ([\d.]+)') { " (sürüm $($Matches[1]))" }). Geri dönmek için Aygıt Yöneticisi'nde aygıtın Sürücü sekmesindeki `"Sürücüyü Geri Al`" düğmesini kullan." 'Start-Process devmgmt.msc' 'Aç' -Ad "$(if ($p[1]) { $p[1] } else { $f.Name }) ($(& $tarih $f.Name))"
+        $s
+    }
+    # Windows'u geri yuklemek, havuz icin dondurulan ayarlari da degistirebilir.
+    if ($YoneticiMi -and !(HavuzKilidiAktif)) {
+        $n = @(Get-ComputerRestorePoint -ErrorAction SilentlyContinue).Count
+        if ($n) { $say++; Sonuc 'Windows' "$n geri yükleme noktası var. Bir onarım Windows'u bozduysa önceki güne dönmek için kullan; dosyaların kalır, sonradan kurulan programlar kalkar." 'Start-Process rstrui.exe' 'Aç' -Ad 'Sistem geri yükleme' }
+    }
+    if (!$say) { Arac 'Yedek' 'Henüz yedek yok' 'Program bir kaydı silmeden veya bir sürücüyü değiştirmeden önce yedeğini alır; yedekler burada görünür.' } } }
 @{ Id='DiskKlasor'; Kategori='Disk: En çok yer kaplayan klasörler'; Ad='Klasör boyutları'; Arac=$true; Istek=$true; Tara={
     $d = DiskVerisi
     foreach ($s in $script:suruculer) { $dolu = $s.Size - $s.FreeSpace; DiskSatiri 'Sürücü' "$($s.DeviceID) $($s.VolumeName)" "$(Boy $dolu) dolu, $(Boy $s.FreeSpace) boş" ($dolu / $s.Size) "Start-Process explorer.exe '$($s.DeviceID)\'" }
@@ -679,7 +770,7 @@ $Kontroller = $OzelKontroller + @(
     $s = @(Get-CimInstance Win32_Service); $sorun = 0
     foreach ($ad in $temel) {
         $x = $s | Where-Object Name -eq $ad
-        if (!$x) { $sorun++; Sonuc 'Kötü' 'Servis sistemde bulunamadı.' 'DISM /Online /Cleanup-Image /RestoreHealth; sfc /scannow' -Ad $ad }
+        if (!$x) { $sorun++; Sonuc 'Kötü' 'Servis sistemde bulunamadı.' $DismKomutu -Ad $ad }
         elseif ($x.State -ne 'Running') { $sorun++
             $tip = if ($ad -eq 'PlugPlay') {'Manual'} else {'Automatic'}
             Sonuc 'Kötü' "$($x.DisplayName): $($x.State), başlangıç: $($x.StartMode)" "$(ServisKomutu $ad $tip); Start-Service $ad" -Ad $ad -Toplu }
@@ -832,17 +923,24 @@ $Kontroller = $OzelKontroller + @(
     $i = @(Get-CimInstance Win32_PrintJob | Where-Object { $_.TimeSubmitted -and $_.TimeSubmitted -lt (Get-Date).AddHours(-1) })
     if (!$i) { return Sonuc 'İyi' 'Takılı yazdırma işi yok.' }
     Sonuc 'Orta' "$($i.Count) iş bir saatten uzun süredir bekliyor. Onarım kuyruktaki tüm işleri siler." 'Stop-Service Spooler -Force; Remove-Item "$env:windir\System32\spool\PRINTERS\*" -Force; Start-Service Spooler' } }
+# ---------------------------------------------------------------- PROGRAMIN KENDISI
+@{ Id='Surum'; Kategori='OSysDoc'; Ad='Program sürümü'; Tara={
+    # GitHub'dan yalniz surum numarasi okunur; acilacak adres sabittir.
+    try { $l = Invoke-RestMethod 'https://api.github.com/repos/jack0356/OSysDoc/releases?per_page=10' -UserAgent 'OSysDoc' -TimeoutSec 10 } catch { return Sonuc 'Bilinmiyor' "Yeni sürüm olup olmadığına bakılamadı. Kurulu sürüm: $Surum." }
+    $son = $l | Where-Object { !$_.draft -and $_.tag_name -match '^v\d+\.\d+\.\d+' } | ForEach-Object { [version]($_.tag_name -replace '^v(\d+\.\d+\.\d+).*', '$1') } | Sort-Object -Descending | Select-Object -First 1
+    if ($son -gt [version]$Surum) { Sonuc 'Orta' "Yeni sürüm var: $son (şu an $Surum). Sayfadan indirip eskisinin üzerine kur." "Start-Process explorer.exe 'https://github.com/jack0356/OSysDoc/releases'" 'Aç' }
+    else { Sonuc 'İyi' "Program güncel ($Surum)." } } }
 )
 
 function SfcYorumla([string]$cikti, [datetime]$bas = (Get-Date), [string]$gunluk = "$env:windir\Logs\CBS\CBS.log") {
     $c = $cikti.Replace("`0", '')   # sfc ciktisi UTF-16'dir
     if ($c -match 'did not find any integrity violations|bütünlük ihlali bulamadı') { Sonuc 'İyi' 'Korunan dosyaların tamamı sağlam.' }
-    elseif ($c -match 'found integrity violations|bütünlük ihlalleri buldu|bütünlük ihlali buldu') { Sonuc 'Kötü' 'Bozuk veya değiştirilmiş sistem dosyaları var.' 'DISM /Online /Cleanup-Image /RestoreHealth; sfc /scannow' -Toplu }
+    elseif ($c -match 'found integrity violations|bütünlük ihlalleri buldu|bütünlük ihlali buldu') { Sonuc 'Kötü' 'Bozuk veya değiştirilmiş sistem dosyaları var.' $DismKomutu -Toplu }
     else {
         # Diger dillerde sonuc gunlukten okunur; [SR] satirlari her dilde Ingilizcedir.
         $ilk = $bas.ToString('yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture)
         $sr = @(Select-String -LiteralPath $gunluk -Pattern '[SR]' -SimpleMatch -ErrorAction SilentlyContinue | ForEach-Object Line | Where-Object { [string]::CompareOrdinal($_, $ilk) -ge 0 })
-        if ($sr -match 'Cannot (verify|repair)|Could not reproject') { Sonuc 'Kötü' 'Bozuk veya değiştirilmiş sistem dosyaları var.' 'DISM /Online /Cleanup-Image /RestoreHealth; sfc /scannow' -Toplu }
+        if ($sr -match 'Cannot (verify|repair)|Could not reproject') { Sonuc 'Kötü' 'Bozuk veya değiştirilmiş sistem dosyaları var.' $DismKomutu -Toplu }
         elseif ($sr -match 'Verify complete') { Sonuc 'İyi' 'Korunan dosyaların tamamı sağlam.' }
         else { Sonuc 'Bilinmiyor' 'SFC yanıtı yorumlanamadı. Elle çalıştır: sfc /verifyonly' }
     }

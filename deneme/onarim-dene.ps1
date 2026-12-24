@@ -24,12 +24,13 @@ function Ozet($satirlar) { (@($satirlar) | ForEach-Object { "[$($_.Derece)] $($_
 $script:no = 0
 function Calistir([string]$Id, [string]$Komut, [int]$Dk = 4) {
     $script:no++; $dokum = "$cikis\{0:000}-$Id.txt" -f $script:no; $betik = "$yer\Kayitlar\onarim-$($script:no)-$Id.ps1"
-    [IO.File]::WriteAllText($betik, "`$null = Start-Transcript $(Tirnak $dokum)`r`nWrite-Host $(Tirnak $Komut)`r`n$Komut`r`n`$null = Stop-Transcript`r`nexit 0", (New-Object Text.UTF8Encoding $true))
+    [IO.File]::WriteAllText($betik, "`$null = Start-Transcript $(Tirnak $dokum)`r`nWrite-Host $(Tirnak $Komut)`r`n$(OnarimMetni $Komut "$betik.txt")`r`n`$null = Stop-Transcript`r`nexit 0", (New-Object Text.UTF8Encoding $true))
     $arg = "-NoProfile -ExecutionPolicy Bypass -File `"$betik`""
     try { $s = Start-Process powershell.exe -PassThru -ArgumentList $arg }
     catch { $s = Start-Process cmd.exe -NoNewWindow -PassThru -ArgumentList "/c start `"OSysDoc`" /wait powershell.exe $arg" }
     $null = $s.Handle
     if (!$s.WaitForExit($Dk * 60000)) { & taskkill.exe /pid $s.Id /t /f | Out-Null; return "ZAMAN ASIMI ($Dk dk)" }
+    $script:kayit = OnarimKaydi "$betik.txt"; if (!$script:kayit) { 'sonuc kaydi yok' }
     if ($s.ExitCode) { return "cikis kodu $($s.ExitCode)" }
     $z = @{}; if (Test-Path $OnarimDosyasi) { (Get-Content $OnarimDosyasi -Raw -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $z[$_.Name] = $_.Value } }
     $z[$Id] = (Get-Date).ToString('s'); $z | ConvertTo-Json | Set-Content $OnarimDosyasi -Encoding UTF8
@@ -47,7 +48,9 @@ function Dene([string]$Ad, [string]$Id, [string]$Satir, [scriptblock]$Boz, [scri
             foreach ($h in $hedef) { $not += Calistir $Id $h.Komut $Dk }
             Start-Sleep 1
             $kalan = @(Tara $Id | Where-Object { $_.Derece -ne 'İyi' -and $_.Ad -match $Satir })
-            if ($kalan) { $sonuc = 'KALDI'; $not += "hala: $(Ozet $kalan)" }
+            $o = OnarimSonucu $Id $kalan[0].Ad $hedef[0].Komut $script:kayit ([bool]$kalan) $false
+            if ($kalan) { $sonuc = 'KALDI'; $not += "hala: $(Ozet $kalan)", "program: $($o.Durum). $($o.Sebep) $($o.Oneri)" }
+            elseif ($o.Durum -ne 'Düzeldi') { $sonuc = 'KALDI'; $not += "program yanlis bildirdi: $($o.Durum)" }
             if ($Dogrula -and !(& $Dogrula)) { $sonuc = 'KALDI'; $not += 'dogrulama tutmadi' }
         }
     } catch { $sonuc = 'DENENEMEDI'; $not += "$($_.Exception.Message)" }
@@ -56,7 +59,7 @@ function Dene([string]$Ad, [string]$Id, [string]$Satir, [scriptblock]$Boz, [scri
 }
 # Arizasi yapilamayan onarimlar: komut saglam sistemde calisir, sistem saglam kalmali.
 function YalnizKomut([string]$Ad, [string]$Id, [string]$Komut, [int]$Dk = 4) {
-    try { $n = Calistir $Id $Komut $Dk; Yaz ("{0,-11} {1} | {2} | {3}" -f 'KOMUT', $Ad, $(if ($n) { $n } else { 'hatasiz' }), (Ozet (Tara $Id))) }
+    try { $n = Calistir $Id $Komut $Dk; Yaz ("{0,-11} {1} | {2} | {3}" -f 'KOMUT', $Ad, $(if ($n) { $n } else { 'hatasiz' }), (Ozet (Tara $Id))); $o = OnarimSonucu $Id $Ad $Komut $script:kayit $true $false; Yaz "            sorun surseydi: $($o.Durum). $($o.Sebep) $($o.Oneri)" }
     catch { Yaz ("{0,-11} {1} | {2}" -f 'DENENEMEDI', $Ad, $_.Exception.Message) }
 }
 function RegYaz([string]$Yol, [string]$Ad, $Deger, [string]$Tur = 'DWord') { if (!(Test-Path -LiteralPath $Yol)) { $null = New-Item $Yol -Force }; Set-ItemProperty -LiteralPath $Yol -Name $Ad -Value $Deger -Type $Tur }
@@ -75,7 +78,7 @@ try {
 
 Yaz "`r`n== Onarimlar"
 # Servis denemelerinden once: DISM, TrustedInstaller servisine muhtac.
-YalnizKomut 'DISM + SFC' Dism 'DISM /Online /Cleanup-Image /RestoreHealth; sfc /scannow' 30
+YalnizKomut 'DISM + SFC' Dism $DismKomutu 30
 # ---- KAYIT DEFTERI
 $wl = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
 Dene 'Winlogon Shell' RegAcilis 'Shell' { RegYaz $wl Shell 'C:\kotu.exe' String } { (Deger $wl Shell) -eq 'explorer.exe' }
@@ -106,6 +109,7 @@ Dene 'Artik program kaydi' RegArtik 'Deneme' {
     RegYaz 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\DenemeArtik' DisplayName 'Deneme Artik' String
     RegYaz 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\DenemeArtik' UninstallString '"C:\Program Files\Yok\kaldir.exe"' String
     $null = New-Item 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\DenemeArtik.exe' -Value 'C:\Program Files\Yok\DenemeArtik.exe' -Force }
+Dene 'Geri Al: silinen kayit geri gelir' GeriAl '^DenemeArtik \(' { } { (Deger 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\DenemeArtik' DisplayName) -eq 'Deneme Artik' } { Remove-Item 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\DenemeArtik' }
 Dene 'Driver Booster gorevi' ArkaPlan 'otomatik' { Register-ScheduledTask 'Deneme Booster' -Action (New-ScheduledTaskAction -Execute 'C:\Program Files\IObit\Driver Booster\DriverBooster.exe') -Trigger (New-ScheduledTaskTrigger -AtLogOn) } $null { Unregister-ScheduledTask 'Deneme Booster' -Confirm:$false }
 
 # ---- PROGRAM KALDIRMA ve KALINTI

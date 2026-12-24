@@ -14,12 +14,15 @@
 - **Repair:** every repair shows the exact command before it runs. Repair one item, or tick several and let them run one after another.
 - **Maintenance:** newer drivers from Microsoft's catalog (the old driver is backed up first), temporary files, registry leftovers, large folders and duplicate files.
 - **System:** installed programs, startup items and privacy settings. Privacy changes can be undone.
+- **Restore:** backups made before a registry entry was deleted, with a button to put back what is missing.
+
+After a repair, OSysDoc scans the item again and says whether it is fixed, still broken (and why), or waiting for a restart.
 
 Scanning changes nothing. A restore point is requested before the first repair, registry entries are backed up before they are deleted, and duplicates go to the Recycle Bin.
 
 ## Install
 
-Download `OSysDoc-Setup-0.9.1-beta.exe` from [Releases](../../releases) and run it. It needs Windows 11 (x64) and administrator permission.
+Download `OSysDoc-Setup-0.9.2-beta.exe` from [Releases](../../releases) and run it. It needs Windows 11 (x64) and administrator permission.
 
 The setup file is not digitally signed, so Windows SmartScreen may warn you. Choose *More info*, then *Run anyway*, only if you downloaded it from this page.
 
@@ -27,7 +30,9 @@ To uninstall, open Windows *Settings > Apps > Installed apps* and remove OSysDoc
 
 ## Privacy
 
-OSysDoc sends no data about you or your computer to its developer. It goes online only to test the connection, compare the clock with `time.windows.com` and ask Microsoft for newer drivers. Reports and backups stay in the `Kayitlar` folder next to the program.
+OSysDoc sends no data about you or your computer to its developer. It goes online only to test the connection, compare the clock with `time.windows.com`, ask Microsoft for newer drivers and read the latest version number from `api.github.com`. It never downloads or installs an update by itself. Like any web request, these show your IP address to the service that answers. Reports and backups stay in the `Kayitlar` folder next to the program.
+
+*Report a Problem* prepares a text with paths, account and computer names, e-mail and network addresses removed, and shows it to you first. Nothing is sent: you paste it into a GitHub issue yourself, and issues are public.
 
 ## Build it yourself
 
@@ -60,14 +65,17 @@ Copy `program/Diller/en.txt` to a two-letter name such as `de.txt`, put the lang
 - **Sağlık:** sürücüler, diskler, sistem dosyaları, kayıt defteri, servisler, güncellemeler, ağ ve güvenlik için yaklaşık 50 kontrol.
 - **Bakım:** sürücü güncelleme, geçici dosyalar, kayıt defteri artıkları, büyük klasörler ve kopya dosyalar.
 - **Sistem:** kurulu programlar, başlangıç öğeleri ve gizlilik ayarları.
+- **Geri Al:** silinmeden önce yedeklenen kayıtlar, eksik olanları geri koyan düğmeyle.
+
+Onarımdan sonra program o maddeyi yeniden tarar; düzeldiğini, düzelmediğini (ve sebebini) ya da yeniden başlatma beklediğini söyler.
 
 Bu bir beta sürümüdür: tek bilgisayarda ve Windows Sandbox'ta denendi. Onarımların çoğu Sandbox'ta bilerek yapılan arızalarda çalıştırıldı; sürücü, fiziksel disk, kurtarma ortamı ve sistem dosyası (DISM/SFC) onarımları henüz gerçek arızada kanıtlanmadı. Büyük onarımlardan önce yedek al, sorunları [Issues](../../issues) sayfasına yaz.
 
 Tarama hiçbir şeyi değiştirmez. Her onarım, çalıştıracağı komutu önce gösterir.
 
-Program geliştiricisine hiçbir veri göndermez.
+Program geliştiricisine hiçbir veri göndermez. İnternete bağlantıyı denemek, saati karşılaştırmak, Microsoft'tan sürücü sormak ve GitHub'dan son sürüm numarasını okumak için çıkar; güncellemeyi kendisi indirip kurmaz. "Sorun Bildir" kişisel bilgileri silinmiş bir metin hazırlar ve önce sana gösterir; GitHub'a sen yapıştırırsın, yazılanları herkes görür.
 
-**Kurulum:** [Releases](../../releases) sayfasından `OSysDoc-Setup-0.9.1-beta.exe` dosyasını indirip çalıştır. Dosya dijital imzalı olmadığı için Windows uyarı gösterebilir.
+**Kurulum:** [Releases](../../releases) sayfasından `OSysDoc-Setup-0.9.2-beta.exe` dosyasını indirip çalıştır. Dosya dijital imzalı olmadığı için Windows uyarı gösterebilir.
 
 **Yapım:** Fikir ve yönlendirme [jack0356](https://github.com/jack0356). Claude Opus 5.6 (Anthropic) ile yazılmıştır.
 

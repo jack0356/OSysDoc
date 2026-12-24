@@ -166,6 +166,7 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
           $(MenuOgesi 'Programlar' ECAA '#4B6A8C' '#3F86C6')
           $(MenuOgesi 'Başlangıç' E7E8 '#8A6A4A' '#BC8648')
           $(MenuOgesi 'Gizlilik' EA18 '#5B5F8F' '#6A73D2')
+          $(MenuOgesi 'Geri Al' E7A7 '#5E7350' '#6F9A52')
         </StackPanel></StackPanel>
       </StackPanel></ScrollViewer></Grid>
     </DockPanel></Border>
@@ -200,6 +201,7 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
       </UniformGrid>
       <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
         <Button x:Name="SeciliOnar" DockPanel.Dock="Right" Uid="&#xE90F;" Background="#34706E" Content="Seçilenleri Onar" FontWeight="SemiBold" IsEnabled="False"/>
+        <Button x:Name="SorunBildir" DockPanel.Dock="Left" Uid="&#xED15;" Background="#56677A" Content="Sorun Bildir" ToolTip="Kişisel bilgi içermeyen bir rapor hazırlar ve GitHub sayfasını açar."/>
         <TextBlock x:Name="SecimYazi" VerticalAlignment="Center" HorizontalAlignment="Right" Foreground="#B9BEC4" Margin="0,0,14,0" Text="Onarmak istediklerinin kutusunu işaretle."/>
       </DockPanel>
       <ListView x:Name="Liste" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" Foreground="#E8E8E8">
@@ -274,7 +276,7 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
 </Window>
 "@
 $w = [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader $xaml))
-foreach ($n in 'Filtreler','HizliTara','DerinTara','TumunuOnar','Kayitlar','DilDugme','Baslik','Durum','Nabiz','Benek','Logo','SeciliOnar','SecimYazi','ListeTara','HepsiniSec','Govde','Karsilama','KFon','Sahne','Nefes','Halka','Cember','Mercek','KYazi','KBaslik','KAlt','KLogo','Duman','Liste','Serit','MenuAlani','SahneYeri','Cam1','Cam2') { Set-Variable $n $w.FindName($n) }
+foreach ($n in 'Filtreler','HizliTara','DerinTara','TumunuOnar','Kayitlar','DilDugme','Baslik','Durum','Nabiz','Benek','Logo','SeciliOnar','SecimYazi','ListeTara','HepsiniSec','Govde','Karsilama','KFon','Sahne','Nefes','Halka','Cember','Mercek','KYazi','KBaslik','KAlt','KLogo','Duman','Liste','Serit','MenuAlani','SahneYeri','SorunBildir','Cam1','Cam2') { Set-Variable $n $w.FindName($n) }
 
 $satirlar = New-Object 'Collections.ObjectModel.ObservableCollection[object]'
 $gorunum = [Windows.Data.CollectionViewSource]::GetDefaultView($satirlar)
@@ -294,14 +296,20 @@ $GizliDosyasi = Join-Path $KayitKlasoru 'gormezden-gelinen.json'
 $script:gizliler = @(if (Test-Path $GizliDosyasi) { Get-Content $GizliDosyasi -Raw -Encoding UTF8 | ConvertFrom-Json | ForEach-Object { $_ } })
 $Agirlik = @{ 'Bilinmiyor' = 0; 'Orta' = 1; 'Kötü' = 2 }
 function Sade([string]$b) { $b -replace '[\d.,]+', '#' }
+# Yoksayilan disk ve donanim hatasi, sayisi artinca da yeniden gorunur. Eskiler 30 gunluk pencereden ciktikca saklanan sayi duser.
+function HataSayisi($s) { if ($s.Id -in 'DiskOlay','Whea' -and $s.Derece -ne 'Bilinmiyor') { if ($s.Bulgu -match 'günde (\d+)') { [int]$Matches[1] } else { 0 } } }
 function GizliIsaretle($s) {
+    $n = HataSayisi $s
+    foreach ($g in $script:gizliler | Where-Object { $null -ne $n -and $_.Id -eq $s.Id -and $_.Ad -eq $s.Ad -and ($null -eq $_.Sayi -or $n -lt $_.Sayi) }) {
+        $g | Add-Member Sayi $n -Force; ConvertTo-Json -InputObject @($script:gizliler) | Set-Content $GizliDosyasi -Encoding UTF8
+    }
     if ($s.Arac -or $s.Derece -eq 'İyi') { $s.GizleYazi = ''; return }
-    $s.Gizli = [bool]($script:gizliler | Where-Object { $_.Id -eq $s.Id -and $_.Ad -eq $s.Ad -and $_.Bulgu -eq (Sade $s.Bulgu) -and $Agirlik[$_.Derece] -ge $Agirlik[$s.Derece] })
+    $s.Gizli = [bool]($script:gizliler | Where-Object { $_.Id -eq $s.Id -and $_.Ad -eq $s.Ad -and $_.Bulgu -eq (Sade $s.Bulgu) -and $Agirlik[$_.Derece] -ge $Agirlik[$s.Derece] -and ($null -eq $n -or $n -le $_.Sayi) })
     $s.GizleYazi = if ($s.Gizli) { 'Geri al' } else { 'Yoksay' }; $s.YGizle = Cevir $s.GizleYazi
 }
 function GizliDegistir($s) {
     $kalan = @($script:gizliler | Where-Object { !($_.Id -eq $s.Id -and $_.Ad -eq $s.Ad) })
-    if (!$s.Gizli) { $kalan += [pscustomobject]@{ Id = $s.Id; Ad = $s.Ad; Derece = $s.Derece; Bulgu = Sade $s.Bulgu } }
+    if (!$s.Gizli) { $kalan += [pscustomobject]@{ Id = $s.Id; Ad = $s.Ad; Derece = $s.Derece; Bulgu = Sade $s.Bulgu; Sayi = HataSayisi $s } }
     ConvertTo-Json -InputObject $kalan | Set-Content $GizliDosyasi -Encoding UTF8
     $script:gizliler = $kalan
     GizliIsaretle $s
@@ -331,7 +339,7 @@ function Sutunlar {
     $k = $Liste.View.Columns; $bos = [Math]::Max(100, $Liste.ActualWidth - 34 - 44 - 96 - 136); $o = if ($AracMenusu[$script:secim]) { .34, .66, 0 } else { .24, .43, .33 }
     $k[0].Width = 44; $k[1].Width = 96; $k[2].Width = $bos * $o[0]; $k[3].Width = $bos * $o[1]; $k[4].Width = $bos * $o[2]; $k[5].Width = 136
 }
-$AracMenusu = @{ 'Programlar' = 'Programlar*'; 'Başlangıç' = 'Başlangıç'; 'Gizlilik' = 'Gizlilik'; 'Disk' = 'Disk:*' }
+$AracMenusu = @{ 'Programlar' = 'Programlar*'; 'Başlangıç' = 'Başlangıç'; 'Gizlilik' = 'Gizlilik'; 'Geri Al' = 'Geri Al'; 'Disk' = 'Disk:*' }
 function Gorunur($x) {
     if ($AracMenusu[$script:secim]) { return $x.Arac -and $x.Kategori -like $AracMenusu[$script:secim] }
     if ($x.Arac) { return $false }
@@ -380,7 +388,7 @@ function Guncelle {
     if ($satirlar.Count) {
         $s = @{}; foreach ($x in $satirlar) { if ($x.Arac) { $s[$x.Kategori.Split(':')[0]]++ } elseif ($x.Gizli) { $s['Görmezden gelinen']++ } else { $s[$x.Derece]++; $s['Tümü']++; if ($x.Derece -ne 'İyi') { $s['Sorunlular']++ }; if ($x.Tur -eq 'Kilitli') { $s['Kilitli']++ }; if ($x.Kategori -like 'Sürücü*') { $s['Sürücüler']++ }; if ($x.Kategori -like 'Temizlik*') { $s['Temizlik']++ } } }
         # Henuz taranmamis menude 0 yerine bosluk, taranirken uc nokta gorunur.
-        $Bekleyen = @{}; foreach ($m in 'Sürücüler','Temizlik','Disk','Programlar','Başlangıç','Gizlilik') { $h = TaranmaDurumu $m; if ($h -ne 'bitti') { $Bekleyen[$m] = $h } }
+        $Bekleyen = @{}; foreach ($m in 'Sürücüler','Temizlik','Disk','Programlar','Başlangıç','Gizlilik','Geri Al') { $h = TaranmaDurumu $m; if ($h -ne 'bitti') { $Bekleyen[$m] = $h } }
         $Gruplar[0].Bas.Content.Children[2].Text = Cevir $(if ($s['Kötü']) { "$($s['Kötü']) acil" } else { '' })
         foreach ($b in $MenuOgeleri) { $b.Content.Children[1].Text = if ($s[$b.Tag] -or !$Bekleyen[$b.Tag]) { [int]$s[$b.Tag] } elseif ($Bekleyen[$b.Tag] -eq 'suruyor') { '…' } else { '' }; [Windows.Automation.AutomationProperties]::SetName($b, "$(Goster $b.Tag): $([int]$s[$b.Tag])") }
         $script:ozet = ('İyi','Orta','Kötü','Bilinmiyor','Görmezden gelinen' | ForEach-Object { "$(Goster $_): $([int]$s[$_])" }) -join '     '
@@ -612,8 +620,8 @@ catch {
 $nokta
 Write-Host $(Tirnak (Cevir "$(if ($s.Arac) { $s.Eylem } else { "Onarılıyor" }): $($s.Ad)")) -ForegroundColor Cyan
 Write-Host $(Tirnak $s.Komut) -ForegroundColor DarkGray
-$($s.Komut)
-Write-Host $(Tirnak (Cevir 'Komut bitti. Pencere 5 saniye sonra kapanacak.')) -ForegroundColor Cyan
+$(OnarimMetni $s.Komut ([IO.Path]::ChangeExtension($betik, 'txt')))
+Write-Host $(Tirnak (Cevir 'Komut bitti; sonuç programda denetlenecek. Pencere 5 saniye sonra kapanır.')) -ForegroundColor Cyan
 Start-Sleep 5
 exit 0
 "@
@@ -623,7 +631,7 @@ exit 0
     # .exe iliskisi bozukken Windows kabugu program acamaz; cmd kabuga sormadan acar.
     catch { $surec = Start-Process cmd.exe -NoNewWindow -PassThru -ArgumentList "/c start `"OSysDoc`" /wait powershell.exe $arg" }
     $null = $surec.Handle   # tutulmazsa ExitCode okunamaz
-    $script:onarim = @{ Surec = $surec; Satir = $s }
+    $script:onarim = @{ Surec = $surec; Satir = $s; Kayit = [IO.Path]::ChangeExtension($betik, 'txt') }
     $Benek.Visibility = 'Visible'; Canlandir $Benek ([Windows.Controls.Canvas]::LeftProperty) ($Nabiz.ActualWidth - 8) 2600 0 -Surekli
     $Durum.Text = Cevir ("$(if ($s.Arac) { $s.Eylem } else { "Onarılıyor" }): $($s.Ad)$(if ($script:sira.Count) { " (sırada $($script:sira.Count) onarım daha var)" })")
     Guncelle
@@ -640,13 +648,25 @@ function SiradakiniBaslat {
         foreach ($x in $l) { [void]$script:sira.Remove((Anahtar $x)) }
         $t = [Satir]::new(); $t.Id = 'Kopya'; $t.Arac = $true; $t.Eylem = 'Sil'; $t.Ad = if ($l.Count -eq 1) { $s.Ad } else { "$($l.Count) kopya dosya" }; $t.Komut = $l.Komut -join "`n"; $s = $t
     }
-    if ($s) { OnarimBaslat $s } else { Guncelle }
+    if ($s) { OnarimBaslat $s } else { SonuclariGoster; Guncelle }
+}
+# Onarimlar bitince ozet: tek onarim duzeldiyse alt satirdaki yazi yeter, pencere acilmaz.
+$script:sonuclar = New-Object Collections.Generic.List[object]; $SonucDosyasi = Join-Path $KayitKlasoru 'onarim-sonuclari.txt'
+function SonuclariGoster {
+    $l = @($script:sonuclar | Sort-Object { $_.Durum -eq 'Düzeldi' }); $script:sonuclar.Clear()
+    if ($l.Count -lt 2 -and !($l | Where-Object Durum -ne 'Düzeldi')) { return }
+    $script:sonucMetni = @(foreach ($r in $l) { "$(@{ 'Düzeldi' = [char]0x2714; 'Düzelmedi' = [char]0x2716 }[$r.Durum])$(if ($r.Durum -like 'Yeniden*') { [char]0x21BB }) $(Cevir $r.Ad): $(Cevir $r.Durum)"; foreach ($x in $r.Sebep, $r.Oneri) { if ($x) { "   $(Cevir $x)" } } }) -join "`n"
+    $script:sonucBasligi = "$(@($l | Where-Object Durum -eq 'Düzeldi').Count) / $($l.Count) onarım düzeldi"
+    # Zamanlayicinin icinde kutu acilmaz; yoksa pencere beklemede kalir.
+    [void]$w.Dispatcher.BeginInvoke([Action]{ [void](Sor $script:sonucBasligi 'Onarımdan sonra her biri yeniden tarandı.' $script:sonucMetni 'Tamam' -Tek) })
 }
 function OnarimBitti {
-    $s = $script:onarim.Satir; $kod = $script:onarim.Surec.ExitCode; $script:onarim = $null
+    $s = $script:onarim.Satir; $kod = $script:onarim.Surec.ExitCode; $script:sonKayit = OnarimKaydi $script:onarim.Kayit; $script:onarim = $null
     if ($s.Komut -like 'shutdown*') { $script:sira.Clear() }
-    if ($kod -ne 0) {
-        $kalan = $script:sira.Count; $script:sira.Clear(); Guncelle; NabizCiz
+    # Kayit varken 1: pencere kapatilmadi, komut hatayla durdu. Yeniden taranir ve sebebi yazilir.
+    $script:sonDurdu = $kod -eq 1 -and $script:sonKayit
+    if ($kod -ne 0 -and !$script:sonDurdu) {
+        SonuclariGoster; $kalan = $script:sira.Count; $script:sira.Clear(); Guncelle; NabizCiz
         $Durum.Text = Cevir ($(if ($kod -eq 3) { 'Onarım iptal edildi; hiçbir şey değişmedi.' } else { "Onarım penceresi tamamlanmadan kapandı: $($s.Ad)." }) + $(if ($kalan) { " Sıradaki $kalan onarım da iptal edildi." }))
         return
     }
@@ -660,17 +680,22 @@ function OnarimBitti {
     if (Test-Path $OnarimDosyasi) { (Get-Content $OnarimDosyasi -Raw -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $z[$_.Name] = $_.Value } }
     $z[$s.Id] = (Get-Date).ToString('s'); $z | ConvertTo-Json | Set-Content $OnarimDosyasi -Encoding UTF8
     $script:sonOnarilan = $s
-    TaramaBaslat @($s.Id; if ($s.Id -in 'Programlar','Parcalar') { 'Kalinti', 'RegArtik' }) {
+    TaramaBaslat @($s.Id; if ($s.Id -in 'Programlar','Parcalar') { 'Kalinti', 'RegArtik' }; if ($s.Id -ne 'GeriAl' -and $script:taranan.Contains('GeriAl')) { 'GeriAl' }) {
         $o = $script:sonOnarilan
         $suren = @($satirlar | Where-Object { $_.Id -eq $o.Id -and $_.Ad -eq $o.Ad -and $(if ($o.Arac) { $_.Eylem -eq $o.Eylem } else { $_.Derece -ne 'İyi' }) })
         $kalan = @($satirlar | Where-Object { $_.Id -eq 'Kalinti' -and $_.Ad -eq "Kalıntı: $($o.Ad)" })
         $Durum.Text = Cevir $(if ($o.Arac) { if ($suren) { "Komut çalıştı ama değişmedi: $($o.Ad)" } else { "Tamamlandı ($($o.Eylem)): $($o.Ad)$(if ($kalan) { '. Geride kalanlar Temizlik menüsünde.' })" } }
-            elseif ($suren) { "Komut çalıştı ama sorun sürüyor: $($o.Ad). Yeniden başlatıp tekrar tara." } else { "Onarıldı ve yeniden kontrol edildi: $($o.Ad)" })
+            elseif ($suren) { "Komut çalıştı ama sorun sürüyor: $($o.Ad)" } else { "Onarıldı ve yeniden kontrol edildi: $($o.Ad)" })
+        if (!$o.Arac) {
+            $r = OnarimSonucu $o.Id $o.Ad $o.Komut $script:sonKayit ([bool]$suren) ([bool]$script:sonDurdu); $script:sonuclar.Add($r)
+            Add-Content -LiteralPath $SonucDosyasi "$(Get-Date -Format 'dd.MM.yyyy HH:mm') | $($r.Id) | $(Cevir $r.Ad) | $(Cevir $r.Durum) | $(Cevir $r.Sebep)" -Encoding UTF8
+        }
+        if (!$script:sira.Count) { SonuclariGoster }
         RaporYaz
     }
 }
 # Koyu onay kutusu. Esc veya Vazgeç: $false.
-function Sor([string]$BaslikYazi, [string]$Metin, [string]$KomutYazi, [string]$EvetYazi) {
+function Sor([string]$BaslikYazi, [string]$Metin, [string]$KomutYazi, [string]$EvetYazi, [switch]$Tek) {
     [xml]$x = XamlCevir @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Onay" Width="540" SizeToContent="Height" WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent" ShowInTaskbar="False"
@@ -678,7 +703,7 @@ function Sor([string]$BaslikYazi, [string]$Metin, [string]$KomutYazi, [string]$E
   <Border Background="#33363A" BorderBrush="#565B61" BorderThickness="1" CornerRadius="10" Padding="24,20,24,20"><StackPanel>
     <TextBlock x:Name="B" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap"/>
     <TextBlock x:Name="M" Foreground="#C9CDD2" TextWrapping="Wrap" Margin="0,8,0,0"/>
-    <Border x:Name="KK" Background="#232528" CornerRadius="6" Padding="12,9" Margin="0,14,0,0"><ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="K" FontFamily="Consolas" FontSize="12" Foreground="#C9CDD2" TextWrapping="Wrap"/></ScrollViewer></Border>
+    <Border x:Name="KK" Background="#232528" CornerRadius="6" Padding="12,9" Margin="0,14,0,0"><ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="K" FontFamily="Consolas" FontSize="12" Foreground="#C9CDD2" TextWrapping="Wrap"/></ScrollViewer></Border>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
       <Button x:Name="Hayir" Content="Vazgeç" IsCancel="True" MinWidth="100" Margin="0,0,8,0"/><Button x:Name="Evet" IsDefault="True" Background="#34706E" MinWidth="100"/>
     </StackPanel>
@@ -689,6 +714,7 @@ function Sor([string]$BaslikYazi, [string]$Metin, [string]$KomutYazi, [string]$E
     $kutu.Resources = $w.Resources; $kutu.Owner = $w
     $kutu.FindName('B').Text = Cevir $BaslikYazi; $kutu.FindName('M').Text = Cevir $Metin; $kutu.FindName('K').Text = $KomutYazi; $kutu.FindName('Evet').Content = Cevir $EvetYazi
     if (!$KomutYazi) { $kutu.FindName('KK').Visibility = 'Collapsed' }
+    if ($Tek) { $kutu.FindName('Hayir').Visibility = 'Collapsed' }
     $kutu.FindName('Evet').Add_Click({ $kutu.DialogResult = $true }.GetNewClosure())
     Canlandir $w.Content ([Windows.UIElement]::OpacityProperty) 0.45 160
     Canlandir $kutu.Content ([Windows.UIElement]::OpacityProperty) 1 160 0
@@ -718,6 +744,12 @@ $HepsiniSec.Add_Click({
 $HizliTara.Add_Click({ TumTarama $false })
 $DerinTara.Add_Click({ TumTarama $true })
 $Kayitlar.Add_Click({ Start-Process explorer.exe "`"$KayitKlasoru`"" })
+$SorunBildir.Add_Click({
+    $r = "``````text`r`n$(SorunRaporu $satirlar @(Get-Content -LiteralPath $SonucDosyasi -Encoding UTF8 -Tail 10 -ErrorAction SilentlyContinue | Where-Object { !(KilitliMi $_) }))`r`n``````"
+    if (Sor 'Sorun Bildir' 'Rapor panoya kopyalanır ve GitHub''da yeni bir kayıt sayfası açılır. Yaşadığın sorunu yaz, raporu altına yapıştır. GitHub hesabı gerekir ve yazılanları herkes görür. Aşağıda kişisel bir şey kaldıysa göndermeden önce sil.' $r 'Kopyala ve Aç') {
+        try { [Windows.Clipboard]::SetText($r); Start-Process explorer.exe 'https://github.com/jack0356/OSysDoc/issues/new'; $Durum.Text = Cevir 'Rapor panoda; açılan sayfaya yapıştır.' } catch { $Durum.Text = Cevir "Açılamadı: $($_.Exception.Message)" }
+    }
+})
 # Dil menusu. Yazilarin hepsi degissin diye program yeniden acilir.
 $BuDosya = $PSCommandPath; $DilDugme.Content = $Dil.ToUpperInvariant()
 $DilMenusu = New-Object Windows.Controls.ContextMenu; $DilMenusu.PlacementTarget = $DilDugme; $DilMenusu.Placement = 'Top'
