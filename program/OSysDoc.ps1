@@ -834,6 +834,7 @@ foreach ($b in $MenuOgeleri) { $b.Add_Checked({
 $Nabiz.Add_SizeChanged({ NabizCiz })
 # Sutunlar pencereyle birlikte genisler.
 $Liste.Add_SizeChanged({ Sutunlar })
+$MasaustuUyarisi = 'Bazı güncellemelerde masaüstü ve görev çubuğu kısa süre kaybolur, açık klasör pencereleri kapanır. Geri gelmezse OSysDoc yeniden açar.'
 # Tek onayla hepsini siraya koyar. Ayni komut birden fazla satirda varsa bir kez calisir.
 function SirayaKoy($Satirlar, [string]$EvetYazi) {
     if (HavuzEngeli) { return }
@@ -841,6 +842,7 @@ function SirayaKoy($Satirlar, [string]$EvetYazi) {
     $m = ($l | Select-Object -First 12 | ForEach-Object { "• $(if ($_.Arac) { "$($_.Eylem): " })$($_.Ad)" }) -join "`n"
     if ($l.Count -gt 12) { $m += "`n… ve $($l.Count - 12) öge daha" }
     $m += "`n`n" + $(if (!($l.Id -ne 'Kopya')) { 'Silmeden önce birebir aynı oldukları bir kez daha denetlenir. Dosyalar Geri Dönüşüm Kutusu''na gider.' } elseif ($script:onarim) { 'Süren onarım bitince kendiliğinden başlar.' } else { 'Önce geri yükleme noktası oluşturulur.' })
+    if ($l.Komut -match 'ProgramGuncelle') { $m += "`n`n$MasaustuUyarisi" }
     if ($l.Komut -like 'shutdown*') { $m += ' Yeniden başlatma en sona bırakılır.' }
     if (Sor "$($l.Count) $(if ($l.Arac -contains $true) { 'işlem' } else { 'onarım' }) sırayla çalışacak" $m '' $EvetYazi) {
         foreach ($x in $l) { $a = Anahtar $x; if (!$script:sira.Contains($a)) { $script:sira.Add($a) } }
@@ -860,7 +862,7 @@ $Liste.AddHandler([Windows.Controls.Primitives.ButtonBase]::ClickEvent, [Windows
     elseif (HavuzEngeli) { return }
     elseif ($s.Tur -eq 'Sıradan çıkar') { [void]$script:sira.Remove((Anahtar $s)); Guncelle; $Durum.Text = Cevir "Sıradan çıkarıldı: $($s.Ad)" }
     elseif ($script:onarim -and (Anahtar $script:onarim.Satir) -eq (Anahtar $s)) { $Durum.Text = Cevir "Bu onarım şu an çalışıyor: $($s.Ad)" }
-    elseif (Sor $s.Ad "$($s.Bulgu)$(if ($script:onarim) { "`n`nSüren onarım bitince kendiliğinden başlar." })" $s.Komut $(if ($script:onarim) { 'Sıraya ekle' } elseif ($s.Arac) { $s.Eylem } else { 'Onar' })) {
+    elseif (Sor $s.Ad "$($s.Bulgu)$(if ($s.Komut -match 'ProgramGuncelle') { "`n`n$MasaustuUyarisi" })$(if ($script:onarim) { "`n`nSüren onarım bitince kendiliğinden başlar." })" $s.Komut $(if ($script:onarim) { 'Sıraya ekle' } elseif ($s.Arac) { $s.Eylem } else { 'Onar' })) {
         $script:sira.Add((Anahtar $s)); Guncelle
         if ($script:onarim) { $Durum.Text = Cevir "Sıraya eklendi: $($s.Ad). Şu an çalışan: $($script:onarim.Satir.Ad)" }
         elseif ($script:tarama.Count) { $Durum.Text = Cevir "Sıraya eklendi: $($s.Ad). Tarama bitince başlayacak." }

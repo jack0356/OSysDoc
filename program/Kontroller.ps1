@@ -2,7 +2,7 @@
 # Tarama bloklari hicbir seyi degistirmez; yalnizca okur. Degisiklik sadece Komut metni calistirilinca olur.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$Surum = '0.10.1'   # kurulum\OSysDoc.iss ve baslatici.cs ile ayni olmali
+$Surum = '0.10.2'   # kurulum\OSysDoc.iss ve baslatici.cs ile ayni olmali
 $KayitKlasoru = Join-Path $PSScriptRoot 'Kayitlar'
 $OnarimDosyasi = Join-Path $KayitKlasoru 'onarimlar.json'
 $YoneticiMi = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -259,6 +259,21 @@ function KlasorMB([string]$Yol) {
 }
 function KalintiVar($k) { Test-Path -LiteralPath $(if ($k.Tur -eq 'Kayıt') { "Registry::$($k.Yol)" } else { $k.Yol }) }
 # Onarim penceresinde calisir: programin kendi kaldiricisini acar, bitmesini bekler, geride kalanlari not eder.
+# Bazi kurulumlar (7-Zip gibi) sag tik menusunu yenilemek icin Windows Gezgini'ni kapatir; o da kapali veya donmus kalabilir.
+function GezginSaglam {
+    if (!('OSysGezgin' -as [type])) { Add-Type 'using System; using System.Runtime.InteropServices; public static class OSysGezgin { [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint t, out IntPtr r); public static bool Saglam() { IntPtr r; foreach (string c in new[] { "Progman", "Shell_TrayWnd" }) { IntPtr h = FindWindow(c, null); if (h == IntPtr.Zero || SendMessageTimeout(h, 0, IntPtr.Zero, IntPtr.Zero, 2, 2000, out r) == IntPtr.Zero) return false; } return true; } }' }
+    [OSysGezgin]::Saglam()
+}
+function GezginKontrol {
+    foreach ($i in 1..10) { if (GezginSaglam) { return }; Start-Sleep 1 }
+    Write-Host (Cevir 'Masaüstü kapandı veya dondu; Windows Gezgini yeniden başlatılıyor.') -ForegroundColor Yellow
+    $oturum = (Get-Process -Id $PID).SessionId; Get-Process explorer -ErrorAction Ignore | Where-Object SessionId -eq $oturum | Stop-Process -Force -ErrorAction Ignore
+    # Zorla kapatilani Windows cogu zaman kendisi acar; beklemeden acmak fazladan klasor penceresi acar.
+    foreach ($i in 1..8) { Start-Sleep 1; if (Get-Process explorer -ErrorAction Ignore | Where-Object SessionId -eq $oturum) { break } }
+    if (!(Get-Process explorer -ErrorAction Ignore | Where-Object SessionId -eq $oturum)) { Start-Process "$env:windir\explorer.exe" }
+    foreach ($i in 1..20) { if (GezginSaglam) { return }; Start-Sleep 1 }
+    Write-Host (Cevir 'Masaüstü geri gelmedi. Ctrl+Shift+Esc ile Görev Yöneticisi''ni aç, Yeni görev çalıştır bölümüne explorer.exe yaz.') -ForegroundColor Red; Start-Sleep 20
+}
 function ProgramKaldir([string]$Anahtar) {
     $hepsi = @(KuruluProgramlar); $p = $hepsi | Where-Object Anahtar -eq $Anahtar | Select-Object -First 1
     if (!$p) { Write-Host (Cevir 'Bu program zaten kaldırılmış.'); return }
@@ -276,7 +291,7 @@ function ProgramKaldir([string]$Anahtar) {
         do { $n = $aile.Count; foreach ($x in $canli) { if ($aile.Contains([int]$x.ParentProcessId)) { [void]$aile.Add([int]$x.ProcessId) } } } while ($aile.Count -gt $n)
         $suren = @($canli | Where-Object { $aile.Contains([int]$_.ProcessId) })
     } while ($suren -and (Test-Path -LiteralPath "Registry::$Anahtar"))
-    Start-Sleep 2
+    Start-Sleep 2; GezginKontrol
     if (Test-Path -LiteralPath "Registry::$Anahtar") { Write-Host (Cevir 'Program hâlâ kurulu görünüyor (vazgeçilmiş olabilir).') -ForegroundColor Yellow; return }
     $k = @(KalintiAdaylari $p @($hepsi | Where-Object { $_.Anahtar -ne $Anahtar }) | Where-Object { KalintiVar $_ })
     ConvertTo-Json -InputObject @(@(Kalintilar | Where-Object { $_.Yol -notin $k.Yol }) + $k) | Set-Content -LiteralPath $KalintiDosyasi -Encoding UTF8
@@ -352,8 +367,9 @@ function ProgramSatiri($p) {
 function WingetSatirlari([string[]]$Satirlar) {
     foreach ($s in $Satirlar) { if ($s -match '^(.+?)\s+([^\s.…]+(?:\.[^\s.…]+)+)\s+((?:[<>] )?\S+)\s+(\S*\d\S*)\s*$') { [pscustomobject]@{ Ad = $Matches[1].Trim(); Kimlik = $Matches[2]; Surum = $Matches[3]; Yeni = $Matches[4] } } }
 }
+# Yalniz winget deposu sorulur: Store kaynagi, sozlesmesi onaylanmamis bilgisayarda hata verir (0x8A150046).
 function WingetListe([string]$Komut = 'upgrade') {
-    $b = New-Object Diagnostics.ProcessStartInfo (Get-Command winget -CommandType Application | Select-Object -First 1).Source, "$Komut --disable-interactivity$(if ($Komut -ne 'list') { ' --source winget' })"
+    $b = New-Object Diagnostics.ProcessStartInfo (Get-Command winget -CommandType Application | Select-Object -First 1).Source, "$Komut --source winget --disable-interactivity"
     $b.UseShellExecute = $false; $b.CreateNoWindow = $true; $b.RedirectStandardOutput = $true; $b.StandardOutputEncoding = [Text.Encoding]::UTF8
     $p = [Diagnostics.Process]::Start($b); $m = $p.StandardOutput.ReadToEndAsync()
     if (!$p.WaitForExit(90000)) { $p.Kill(); throw 'winget yanıt vermedi.' }
@@ -384,6 +400,7 @@ function WingetOluKayitlar {
 function ProgramGuncelle([string]$Kimlik) {
     winget upgrade --id $Kimlik --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
     if ($LASTEXITCODE -eq 0x8A150109) { $global:OSysYeniden = $true }
+    GezginKontrol
 }
 
 # ---- NE SORUNUN VAR? Secilen sikayetle ilgili kontroller calisir. Oneri: hicbir sey bulunamazsa denenecek adim.
@@ -869,11 +886,12 @@ $Kontroller = $OzelKontroller + @(
         if ((HavuzKilidiAktif) -and ($p.Kimlik -match '^Python\.(Python\.3\.11|Launcher)$|VCRedist\.2015')) { $s.Komut = ''; $s.Tur = 'Kilitli'; $s.Bulgu += ' Havuz dönemi bitene kadar kilitli.' }
         $s
     }
-    # winget'in eslestiremedigi programlar listesinde ARP\ ile durur; bunlar depoda adi ve yayincisiyla aranir.
-    $arp = @((WingetListe 'list') -split "`r?`n" | Where-Object { $_.Contains(' ARP\') }); $yok = @(); $guncel = 0
+    # winget'in eslestirdigi programlarin adlari (ilk sutun). Eslesmeyenler depoda adi ve yayincisiyla aranir.
+    $l = @((WingetListe 'list') -split "`r?`n" | ForEach-Object { $_.Split("`r")[-1] }); $c = 1; while ($c -lt $l.Count -and $l[$c] -notmatch '^-{10,}$') { $c++ }
+    if ($c -ge $l.Count) { throw 'winget yanıt vermedi.' }
+    $en = [regex]::Match($l[$c - 1], '^\S+\s+').Length; $eslesen = @($l | Select-Object -Skip ($c + 1) | Where-Object { $_.Length -gt $en } | ForEach-Object { $_.Substring(0, $en).Trim() }); $yok = @(); $guncel = 0
     foreach ($p in $kurulu | Where-Object { $_.Ad -notmatch $PaylasilanDesen } | Sort-Object Ad -Unique) {
-        $anahtar = "\$(Split-Path $p.Anahtar -Leaf) "
-        if (!($arp | Where-Object { $_.IndexOf($anahtar, [StringComparison]::OrdinalIgnoreCase) -ge 0 })) { if ($p.Ad -notin $yeniler) { $guncel++ }; continue }
+        if ($p.Ad -in $eslesen) { if ($p.Ad -notin $yeniler) { $guncel++ }; continue }
         if (!($d = DepodaBul $p)) { $yok += $p.Ad } elseif (SurumBuyuk $d.Surum $p.Surum) { Arac 'Yeni sürüm' $p.Ad "$($p.Surum) kurulu, $($d.Surum) çıktı. winget bu kurulumu güncelleyemez; programın kendi içinden veya sitesinden güncelle." } else { $guncel++ }
     }
     Arac 'Bilgi' "Güncel programlar: $guncel" 'Depodaki son sürüm kurulu. Store uygulamalarını Microsoft Store günceller.'

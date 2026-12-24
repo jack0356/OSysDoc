@@ -643,3 +643,6 @@ Depodaki son sürüm kurulu. Store uygulamalarını Microsoft Store günceller. 
 Denetlenemeyen programlar: {0} => App non controllabili: {0}
 winget deposunda yoklar; yeni sürümlerine kendi içlerinden veya sitelerinden bak. => Non sono nel repository winget; cerca nuove versioni nelle app o sui loro siti.
 winget hata koduyla bitti: {0} => winget è terminato con un codice di errore: {0}
+Masaüstü kapandı veya dondu; Windows Gezgini yeniden başlatılıyor. => Il desktop si è chiuso o bloccato; riavvio di Esplora risorse.
+Masaüstü geri gelmedi. Ctrl+Shift+Esc ile Görev Yöneticisi'ni aç, Yeni görev çalıştır bölümüne explorer.exe yaz. => Il desktop non è tornato. Apri Gestione attività con Ctrl+Maiusc+Esc, scegli Esegui nuova attività e digita explorer.exe.
+Bazı güncellemelerde masaüstü ve görev çubuğu kısa süre kaybolur, açık klasör pencereleri kapanır. Geri gelmezse OSysDoc yeniden açar. => Durante alcuni aggiornamenti il desktop e la barra delle applicazioni scompaiono per poco e le cartelle aperte si chiudono. Se non tornano, OSysDoc li riapre.

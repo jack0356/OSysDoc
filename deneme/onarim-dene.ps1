@@ -203,7 +203,16 @@ Bak 'Program guncelleme' {
     $dosya = "$env:ProgramFiles\7-Zip\7z.exe"; $once = (Get-Item $dosya).VersionInfo.ProductVersion
     $s = Tara ProgGuncel | Where-Object Ad -like '7-Zip*'; if (!$s) { throw "satir yok: $(Ozet (Tara ProgGuncel))" }
     $n = Calistir ProgGuncel $s.Komut 6; $sonra = (Get-Item $dosya).VersionInfo.ProductVersion; $kalan = [bool](Tara ProgGuncel | Where-Object Ad -like '7-Zip*'); $o = OnarimSonucu ProgGuncel $s.Ad $s.Komut $script:kayit $kalan $false
-    ($o.Iyi -and !$kalan -and [version]$sonra -gt [version]$once), "$once -> $sonra, program: $($o.Durum) $n" }
+    ($o.Iyi -and !$kalan -and [version]$sonra -gt [version]$once -and (GezginSaglam)), "$once -> $sonra, program: $($o.Durum), masaustu saglam: $(GezginSaglam) $n" }
+# Windows Gezgini: guncelleme sonrasi kapali veya donmus kalirsa geri gelmeli; saglamken dokunulmamali.
+Add-Type 'using System; using System.Diagnostics; using System.Runtime.InteropServices; public static class DeneGezgin { [DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr h); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l); [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr h, uint a, out IntPtr t); [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr t, int c, out int v, int n, out int r); public static void Kapat() { PostMessage(FindWindow("Shell_TrayWnd", null), 0x5B4, IntPtr.Zero, IntPtr.Zero); } public static int Yukseltilmis(int id) { IntPtr t; int v, r; if (!OpenProcessToken(Process.GetProcessById(id).Handle, 8, out t) || !GetTokenInformation(t, 20, out v, 4, out r)) return -1; return v; } }'
+function GezginNo { @(Get-Process explorer -ErrorAction Ignore | Sort-Object StartTime | ForEach-Object Id) }
+function GezginDurum { $n = GezginNo; "saglam: $(GezginSaglam), islem: $($n -join ','), yonetici: $(($n | ForEach-Object { [DeneGezgin]::Yukseltilmis($_) }) -join ',')" }
+Bak 'Gezgin saglamken dokunulmaz' { $a = "$(GezginNo)"; $n = Calistir ProgGuncel "${yukle}GezginKontrol"; ((GezginSaglam) -and "$(GezginNo)" -eq $a), "once islem: $a, sonra $(GezginDurum) $n" }
+Bak 'Donmus Gezgin geri gelir' { $a = GezginNo; foreach ($i in $a) { $null = [DeneGezgin]::NtSuspendProcess((Get-Process -Id $i).Handle) }; Start-Sleep 6; $bozuk = !(GezginSaglam); $n = Calistir ProgGuncel "${yukle}GezginKontrol"; $s = GezginNo
+    ($bozuk -and (GezginSaglam) -and $s.Count -eq 1 -and $s[0] -notin $a), "dondu: $bozuk, once islem: $a, sonra $(GezginDurum) $n" }
+Bak 'Kapanmis Gezgin geri gelir' { $a = GezginNo; [DeneGezgin]::Kapat(); Start-Sleep 8; $bozuk = !(GezginNo); $n = Calistir ProgGuncel "${yukle}GezginKontrol"; $s = GezginNo
+    ($bozuk -and (GezginSaglam) -and $s.Count -eq 1), "kapandi: $bozuk, once islem: $a, sonra $(GezginDurum) $n" }
 Bak 'Olmayan programin guncellenmesi hata verir' { $null = Calistir ProgGuncel "${yukle}ProgramGuncelle 'Yok.BoyleProgram'"; $o = OnarimSonucu ProgGuncel 'Yok' "ProgramGuncelle 'Yok.BoyleProgram'" $script:kayit $true $false; (!$o.Iyi), "$($o.Durum): $($o.Sebep) $($o.Oneri)" }
 Bak 'Dosyalari silinmis winget kaydi' {
     & winget install --id BurntSushi.ripgrep.MSVC --version 14.1.0 --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity | Out-File "$cikis\winget-kur.txt" -Append -Encoding utf8
