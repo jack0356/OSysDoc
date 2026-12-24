@@ -205,6 +205,13 @@ Bak 'Program guncelleme' {
     $n = Calistir ProgGuncel $s.Komut 6; $sonra = (Get-Item $dosya).VersionInfo.ProductVersion; $kalan = [bool](Tara ProgGuncel | Where-Object Ad -like '7-Zip*'); $o = OnarimSonucu ProgGuncel $s.Ad $s.Komut $script:kayit $kalan $false
     ($o.Iyi -and !$kalan -and [version]$sonra -gt [version]$once), "$once -> $sonra, program: $($o.Durum) $n" }
 Bak 'Olmayan programin guncellenmesi hata verir' { $null = Calistir ProgGuncel "${yukle}ProgramGuncelle 'Yok.BoyleProgram'"; $o = OnarimSonucu ProgGuncel 'Yok' "ProgramGuncelle 'Yok.BoyleProgram'" $script:kayit $true $false; (!$o.Iyi), "$($o.Durum): $($o.Sebep) $($o.Oneri)" }
+Bak 'Dosyalari silinmis winget kaydi' {
+    & winget install --id BurntSushi.ripgrep.MSVC --version 14.1.0 --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity | Out-File "$cikis\winget-kur.txt" -Append -Encoding utf8
+    $a = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' | Where-Object { $_.GetValue('WinGetPackageIdentifier') -eq 'BurntSushi.ripgrep.MSVC' }; $y = $a.GetValue('InstallLocation')
+    $null = New-Item -ItemType Directory -Force C:\elle; Get-ChildItem $y -Recurse -Filter rg.exe | Copy-Item -Destination C:\elle; $saglam = (Tara ProgGuncel | Where-Object Ad -like 'RipGrep*').Derece
+    Get-ChildItem $y -Directory | Remove-Item -Recurse -Force; $s = Tara ProgGuncel | Where-Object Ad -like 'RipGrep*'; $n = Calistir ProgGuncel $s.Komut
+    $o = OnarimSonucu ProgGuncel $s.Ad $s.Komut $script:kayit ([bool](Tara ProgGuncel | Where-Object Ad -like 'RipGrep*')) $false
+    ($saglam -eq 'Yeni sürüm' -and $s.Derece -eq 'Eski kayıt' -and $o.Durum -eq 'Düzeldi' -and !(Test-Path $a.PSPath) -and (Test-Path C:\elle\rg.exe)), "once: $saglam, silinince: $($s.Derece), sonuc: $($o.Durum) $($o.Sebep), kayit gitti: $(!(Test-Path $a.PSPath)), elle konan duruyor: $(Test-Path C:\elle\rg.exe) $n" }
 Dene 'Guc tasarrufu plani' Yavas 'Güç planı' { & powercfg.exe /setactive a1841308-3541-4fab-bc81-f71556f20b4a; if ($LASTEXITCODE) { throw 'plan yok' } }
 foreach ($x in 'microphone', 'webcam') { RegYaz "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$x" Value Deny String }
 Bak 'Kapali mikrofon ve kamera izni' { $r = @(Tara Izin | Where-Object Ad -like '*izni'); ($r.Count -eq 2), (Ozet $r) }

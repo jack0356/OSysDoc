@@ -2,7 +2,7 @@
 # Tarama bloklari hicbir seyi degistirmez; yalnizca okur. Degisiklik sadece Komut metni calistirilinca olur.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$Surum = '0.10.0'   # kurulum\OSysDoc.iss ve baslatici.cs ile ayni olmali
+$Surum = '0.10.1'   # kurulum\OSysDoc.iss ve baslatici.cs ile ayni olmali
 $KayitKlasoru = Join-Path $PSScriptRoot 'Kayitlar'
 $OnarimDosyasi = Join-Path $KayitKlasoru 'onarimlar.json'
 $YoneticiMi = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -75,7 +75,7 @@ function OnarimSonucu([string]$Id, [string]$Ad, [string]$Komut, $Kayit, [bool]$S
         $oneri = if ($Id -eq 'ProgGuncel') { if (!$wingetSebep) { 'Programı kendi içinden veya kendi sitesinden güncelle.' } } elseif (($kaynakYok -or $winreYok) -and !(HavuzKilidiAktif)) { 'Ayarlar > Sistem > Kurtarma bölümündeki "Windows Update kullanarak sorunları düzelt" seçeneği Windows dosyalarını yeniler; programların ve dosyaların kalır.' }
             else { 'Bilgisayarı yeniden başlatıp yeniden tara. Sürerse "Sorun Bildir" ile rapor gönder.' }
     }
-    $iyi = !$Suruyor; if ($Id -eq 'ProgGuncel') { $durum = @{ 'Düzeldi' = 'Güncellendi'; 'Düzelmedi' = 'Güncellenmedi' }[$durum]; if (!$durum) { $durum = 'Yeniden başlatma bekliyor' } }
+    $iyi = !$Suruyor; if ($Komut -match 'ProgramGuncelle') { $durum = @{ 'Düzeldi' = 'Güncellendi'; 'Düzelmedi' = 'Güncellenmedi' }[$durum]; if (!$durum) { $durum = 'Yeniden başlatma bekliyor' } }
     [pscustomobject]@{ Id = $Id; Ad = $Ad; Iyi = $iyi; Durum = $durum; Sebep = $sebep; Oneri = $oneri }
 }
 
@@ -352,12 +352,34 @@ function ProgramSatiri($p) {
 function WingetSatirlari([string[]]$Satirlar) {
     foreach ($s in $Satirlar) { if ($s -match '^(.+?)\s+([^\s.…]+(?:\.[^\s.…]+)+)\s+((?:[<>] )?\S+)\s+(\S*\d\S*)\s*$') { [pscustomobject]@{ Ad = $Matches[1].Trim(); Kimlik = $Matches[2]; Surum = $Matches[3]; Yeni = $Matches[4] } } }
 }
-function WingetListe {
-    $b = New-Object Diagnostics.ProcessStartInfo (Get-Command winget -CommandType Application | Select-Object -First 1).Source, 'upgrade --source winget --disable-interactivity'
+function WingetListe([string]$Komut = 'upgrade') {
+    $b = New-Object Diagnostics.ProcessStartInfo (Get-Command winget -CommandType Application | Select-Object -First 1).Source, "$Komut --disable-interactivity$(if ($Komut -ne 'list') { ' --source winget' })"
     $b.UseShellExecute = $false; $b.CreateNoWindow = $true; $b.RedirectStandardOutput = $true; $b.StandardOutputEncoding = [Text.Encoding]::UTF8
     $p = [Diagnostics.Process]::Start($b); $m = $p.StandardOutput.ReadToEndAsync()
     if (!$p.WaitForExit(90000)) { $p.Kill(); throw 'winget yanıt vermedi.' }
+    # "Bulunamadi" ve "guncelleme yok" hata degildir; digerleri (internet yok gibi) "guncel" sanilmasin.
+    if ($p.ExitCode -notin 0, -1978335212, -1978335189) { throw "winget hata koduyla bitti: 0x$('{0:X8}' -f $p.ExitCode)" }
     $m.Result
+}
+function SurumBuyuk([string]$a, [string]$b) {
+    if ($a -notmatch '^\D{0,2}(\d+(\.\d+)*)') { return $false }; $x = [long[]]"$($Matches[1]).0.0.0".Split('.')
+    if ($b -notmatch '^\D{0,2}(\d+(\.\d+)*)') { return $false }; $y = [long[]]"$($Matches[1]).0.0.0".Split('.')
+    foreach ($i in 0..3) { if ($x[$i] -ne $y[$i]) { return $x[$i] -gt $y[$i] } }; $false
+}
+# Ayni adli baska bir programi gostermemek icin yayinci da tutmali: "Mozilla Firefox (en-US)  Mozilla.Firefox  162.0.2"
+function DepodaBul($p) {
+    $ad = AdSade $p.Ad; $yayinci = $p.Yayinci.ToLowerInvariant() -replace '[^a-z0-9]'
+    if ($ad.Length -lt 3 -or !$yayinci) { return }
+    foreach ($s in (WingetListe "search --name `"$($ad.Replace('"', ''))`" --count 50") -split "`r?`n") {
+        if ($s -match '^(.+?)\s+([^\s.…]+(?:\.[^\s.…]+)+)\s+(\S*\d\S*)(\s|$)' -and (AdSade $Matches[1]) -eq $ad -and $yayinci.Contains(($Matches[2].Split('.')[0].ToLowerInvariant() -replace '[^a-z0-9]'))) { return [pscustomobject]@{ Kimlik = $Matches[2]; Surum = $Matches[3] } }
+    }
+}
+# Dosyalari elle silinmis tasinabilir programlar: winget yalniz kaydina bakar, kurulu sanir.
+function WingetOluKayitlar {
+    foreach ($a in Get-ChildItem -LiteralPath ($KaldirmaKokleri | ForEach-Object { "Registry::$_" }) -ErrorAction SilentlyContinue | Where-Object { $_.GetValue('WinGetInstallerType') -eq 'portable' }) {
+        $y = "$($a.GetValue('InstallLocation'))"
+        if ($y -and !(Get-ChildItem -LiteralPath $y -Recurse -Filter *.exe -ErrorAction SilentlyContinue | Select-Object -First 1)) { "$($a.GetValue('WinGetPackageIdentifier'))" }
+    }
 }
 function ProgramGuncelle([string]$Kimlik) {
     winget upgrade --id $Kimlik --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
@@ -831,13 +853,31 @@ $Kontroller = $OzelKontroller + @(
 @{ Id='ProgGuncel'; Kategori='Güncellemeler: winget deposundan. Güncelleyince programın lisans koşullarını kabul etmiş olursun'; Ad='Program sürümleri'; Arac=$true; Tara={
     if (!(Get-Command winget -CommandType Application -ErrorAction SilentlyContinue)) {
         return Sonuc 'Bilgi' "Program güncellemeleri için winget gerekir. Microsoft Store'dan App Installer'ı kur." "Start-Process 'ms-windows-store://pdp/?productid=9NBLGGH4NNS1'" 'Aç' }
-    $l = @(WingetSatirlari ((WingetListe) -split "`r?`n") | Sort-Object Ad)
-    if (!$l) { return Arac 'Bilgi' 'Programlar güncel' 'winget deposunda daha yeni sürüm bulunamadı. Depoda olmayan programlar burada görünmez.' }
-    foreach ($p in $l) {
-        $s = Arac 'Yeni sürüm' $p.Ad "$($p.Surum) kurulu, $($p.Yeni) çıktı. Açıksa önce programı kapat." "ProgramGuncelle $(Tirnak $p.Kimlik)" 'Güncelle'
+    $kurulu = @(KuruluProgramlar); $olu = @(WingetOluKayitlar); $yeniler = @()
+    foreach ($p in WingetSatirlari ((WingetListe) -split "`r?`n") | Sort-Object Ad) {
+        # winget surumu bilmiyorsa "< yeni" yazar; gercek numara kayit defterindedir. Yenisi yan yana kuruluysa guncelleme yoktur;
+        # kayittaki numara baska bicimdeyse (Python 3.13.15 -> 3.13.15150.0) karsilastirilmaz.
+        $ayni = @($kurulu | Where-Object Ad -eq $p.Ad); $surum = if ($p.Surum -like '<*' -and $ayni) { $ayni[0].Surum } else { $p.Surum }
+        if ($ayni.Surum -contains $surum -and ($ayni | Where-Object { !(SurumBuyuk $p.Yeni $_.Surum) })) { continue }
+        $yeniler += $p.Ad
+        if ($p.Kimlik -in $olu) {
+            $yer = Get-Command "$(AdSade $p.Ad).exe" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
+            Arac 'Eski kayıt' $p.Ad "winget $surum kurulu sanıyor ama dosyaları silinmiş; yalnız kaydı kalmış. Elle kurduğun başka bir sürüm varsa ona dokunulmaz.$(if ($yer) { "`nKullandığın dosya: $yer" })" "winget uninstall --id $(Tirnak $p.Kimlik) --exact --silent --accept-source-agreements --disable-interactivity" 'Kaydı Sil'; continue
+        }
+        if ($p.Kimlik -match '^(EpicGames\.EpicGamesLauncher|Google\.PlayGames|Ubisoft\.Connect|Valve\.Steam)$') { Arac 'Bilgi' $p.Ad "$surum kurulu, depoda $($p.Yeni) var. Bu program açılınca kendini günceller; numaraları farklı sayılabilir."; continue }
+        $s = Arac 'Yeni sürüm' $p.Ad "$surum kurulu, $($p.Yeni) çıktı. Açıksa önce programı kapat." "ProgramGuncelle $(Tirnak $p.Kimlik)" 'Güncelle'
         if ((HavuzKilidiAktif) -and ($p.Kimlik -match '^Python\.(Python\.3\.11|Launcher)$|VCRedist\.2015')) { $s.Komut = ''; $s.Tur = 'Kilitli'; $s.Bulgu += ' Havuz dönemi bitene kadar kilitli.' }
         $s
-    } } }
+    }
+    # winget'in eslestiremedigi programlar listesinde ARP\ ile durur; bunlar depoda adi ve yayincisiyla aranir.
+    $arp = @((WingetListe 'list') -split "`r?`n" | Where-Object { $_.Contains(' ARP\') }); $yok = @(); $guncel = 0
+    foreach ($p in $kurulu | Where-Object { $_.Ad -notmatch $PaylasilanDesen } | Sort-Object Ad -Unique) {
+        $anahtar = "\$(Split-Path $p.Anahtar -Leaf) "
+        if (!($arp | Where-Object { $_.IndexOf($anahtar, [StringComparison]::OrdinalIgnoreCase) -ge 0 })) { if ($p.Ad -notin $yeniler) { $guncel++ }; continue }
+        if (!($d = DepodaBul $p)) { $yok += $p.Ad } elseif (SurumBuyuk $d.Surum $p.Surum) { Arac 'Yeni sürüm' $p.Ad "$($p.Surum) kurulu, $($d.Surum) çıktı. winget bu kurulumu güncelleyemez; programın kendi içinden veya sitesinden güncelle." } else { $guncel++ }
+    }
+    Arac 'Bilgi' "Güncel programlar: $guncel" 'Depodaki son sürüm kurulu. Store uygulamalarını Microsoft Store günceller.'
+    if ($yok) { Arac 'Bilgi' "Denetlenemeyen programlar: $($yok.Count)" "winget deposunda yoklar; yeni sürümlerine kendi içlerinden veya sitelerinden bak.`n$($yok -join ', ')" } } }
 @{ Id='Sikayet'; Kategori='Ne Sorunun Var?'; Ad='Şikâyetler'; Arac=$true; Tara={
     foreach ($x in $Sikayetler) {
         $s = Sonuc 'Sor' (@($Kontroller | Where-Object { $_.Id -in $x.Idler } | ForEach-Object { Cevir $_.Ad }) -join ', ') "SikayetBak '$($x.Id)'" 'Aç' -Ad $x.Ad
