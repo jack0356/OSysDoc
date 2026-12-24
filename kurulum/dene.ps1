@@ -19,3 +19,4 @@ $p = Start-Process "$yer\unins000.exe" $sessiz -PassThru; if (!$p.WaitForExit(12
 Start-Sleep 3
 if (Test-Path "$yer\OSysDoc.exe") { throw 'Kaldirilamadi.' }
 'Kaldirildi.'
+exit 0   # hatalar yukarıda throw ile durur; netsh gibi araçların çıkış kodu sayılmaz
