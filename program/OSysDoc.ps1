@@ -618,7 +618,10 @@ Start-Sleep 5
 exit 0
 "@
     [IO.File]::WriteAllText($betik, $icerik, (New-Object Text.UTF8Encoding $true))
-    $surec = Start-Process powershell.exe -PassThru -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$betik`""
+    $arg = "-NoProfile -ExecutionPolicy Bypass -File `"$betik`""
+    try { $surec = Start-Process powershell.exe -PassThru -ArgumentList $arg }
+    # .exe iliskisi bozukken Windows kabugu program acamaz; cmd kabuga sormadan acar.
+    catch { $surec = Start-Process cmd.exe -NoNewWindow -PassThru -ArgumentList "/c start `"OSysDoc`" /wait powershell.exe $arg" }
     $null = $surec.Handle   # tutulmazsa ExitCode okunamaz
     $script:onarim = @{ Surec = $surec; Satir = $s }
     $Benek.Visibility = 'Visible'; Canlandir $Benek ([Windows.Controls.Canvas]::LeftProperty) ($Nabiz.ActualWidth - 8) 2600 0 -Surekli

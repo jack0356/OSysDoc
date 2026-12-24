@@ -1,0 +1,203 @@
+﻿# Onarimlari Windows Sandbox icinde gercekten dener: bilerek bozar, tarar, onarir, yeniden tarar. Baslatmak icin: baslat.ps1
+$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+if ($env:USERNAME -ne 'WDAGUtilityAccount') { throw 'Bu betik sistemi bilerek bozar; yalniz Windows Sandbox icinde calisir.' }
+$cikis = 'C:\deneme-sonuc'; $yer = "$env:ProgramFiles\OSysDoc"
+function Yaz([string]$m) { Write-Host $m; [IO.File]::AppendAllText("$cikis\sonuc.txt", "$m`r`n", [Text.Encoding]::UTF8) }
+trap { Yaz "BETIK DURDU: $_ (satir $($_.InvocationInfo.ScriptLineNumber))"; Set-Content "$cikis\bitti.txt" 'hata'; break }
+
+$o = Get-CimInstance Win32_OperatingSystem
+Yaz "$(Get-Date -Format 'dd.MM.yyyy HH:mm') | $($o.Caption) $($o.Version) | $((Get-UICulture).Name) / $((Get-Culture).Name)"
+
+# ---- KURULUM: yayinlanan kurulum dosyasi, ustune kaynaktaki guncel program
+$kur = Get-ChildItem 'C:\deneme-kurulum\OSysDoc-Setup-*.exe' | Sort-Object LastWriteTime | Select-Object -Last 1
+$p = Start-Process $kur.FullName '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru; $null = $p.Handle
+if (!$p.WaitForExit(180000) -or $p.ExitCode) { throw "Kurulamadi: $($p.ExitCode)" }
+Copy-Item 'C:\deneme-program\*' $yer -Recurse -Force -Exclude 'Kayitlar', 'Ozel*'
+$null = New-Item -ItemType Directory -Force "$yer\Kayitlar"
+. "$yer\Kontroller.ps1"
+Yaz "Kuruldu: $($kur.Name). Yonetici: $YoneticiMi"
+
+# ---- YARDIMCILAR
+function Tara([string]$Id) { $script:disk = $null; @(Invoke-Kontrol ($Kontroller | Where-Object Id -eq $Id)) }
+function Ozet($satirlar) { (@($satirlar) | ForEach-Object { "[$($_.Derece)] $($_.Ad): $($_.Bulgu)" }) -join ' / ' }
+# OSysDoc.ps1'deki OnarimBaslat ile ayni yol: Kayitlar'a betik yazilir, ayri powershell penceresinde calisir.
+$script:no = 0
+function Calistir([string]$Id, [string]$Komut, [int]$Dk = 4) {
+    $script:no++; $dokum = "$cikis\{0:000}-$Id.txt" -f $script:no; $betik = "$yer\Kayitlar\onarim-$($script:no)-$Id.ps1"
+    [IO.File]::WriteAllText($betik, "`$null = Start-Transcript $(Tirnak $dokum)`r`nWrite-Host $(Tirnak $Komut)`r`n$Komut`r`n`$null = Stop-Transcript`r`nexit 0", (New-Object Text.UTF8Encoding $true))
+    $arg = "-NoProfile -ExecutionPolicy Bypass -File `"$betik`""
+    try { $s = Start-Process powershell.exe -PassThru -ArgumentList $arg }
+    catch { $s = Start-Process cmd.exe -NoNewWindow -PassThru -ArgumentList "/c start `"OSysDoc`" /wait powershell.exe $arg" }
+    $null = $s.Handle
+    if (!$s.WaitForExit($Dk * 60000)) { & taskkill.exe /pid $s.Id /t /f | Out-Null; return "ZAMAN ASIMI ($Dk dk)" }
+    if ($s.ExitCode) { return "cikis kodu $($s.ExitCode)" }
+    $z = @{}; if (Test-Path $OnarimDosyasi) { (Get-Content $OnarimDosyasi -Raw -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $z[$_.Name] = $_.Value } }
+    $z[$Id] = (Get-Date).ToString('s'); $z | ConvertTo-Json | Set-Content $OnarimDosyasi -Encoding UTF8
+    $h = @(Select-String -LiteralPath $dokum -Pattern 'FullyQualifiedErrorId|^\s*\+ CategoryInfo' -ErrorAction SilentlyContinue).Count
+    if ($h) { "dokumde hata var: $(Split-Path $dokum -Leaf)" }
+}
+# Boz -> tara (bulmali) -> onar -> tara (temiz olmali) -> Dogrula ($true donmeli). Geri: her durumda calisan temizlik.
+function Dene([string]$Ad, [string]$Id, [string]$Satir, [scriptblock]$Boz, [scriptblock]$Dogrula, [scriptblock]$Geri, [int]$Dk = 4) {
+    $sonuc = 'GECTI'; $not = @()
+    try {
+        & $Boz | Out-Null
+        $once = Tara $Id; $hedef = @($once | Where-Object { $_.Derece -ne 'İyi' -and $_.Komut -and $_.Tur -eq 'Onar' -and $_.Ad -match $Satir })
+        if (!$hedef) { $sonuc = 'BULUNMADI'; $not += Ozet $once }
+        else {
+            foreach ($h in $hedef) { $not += Calistir $Id $h.Komut $Dk }
+            Start-Sleep 1
+            $kalan = @(Tara $Id | Where-Object { $_.Derece -ne 'İyi' -and $_.Ad -match $Satir })
+            if ($kalan) { $sonuc = 'KALDI'; $not += "hala: $(Ozet $kalan)" }
+            if ($Dogrula -and !(& $Dogrula)) { $sonuc = 'KALDI'; $not += 'dogrulama tutmadi' }
+        }
+    } catch { $sonuc = 'DENENEMEDI'; $not += "$($_.Exception.Message)" }
+    finally { if ($Geri) { try { & $Geri | Out-Null } catch { $not += "geri alma: $($_.Exception.Message)" } } }
+    Yaz ("{0,-11} {1}{2}" -f $sonuc, $Ad, $(if ($not = @($not | Where-Object { $_ })) { " | $($not -join ' | ')" }))
+}
+# Arizasi yapilamayan onarimlar: komut saglam sistemde calisir, sistem saglam kalmali.
+function YalnizKomut([string]$Ad, [string]$Id, [string]$Komut, [int]$Dk = 4) {
+    try { $n = Calistir $Id $Komut $Dk; Yaz ("{0,-11} {1} | {2} | {3}" -f 'KOMUT', $Ad, $(if ($n) { $n } else { 'hatasiz' }), (Ozet (Tara $Id))) }
+    catch { Yaz ("{0,-11} {1} | {2}" -f 'DENENEMEDI', $Ad, $_.Exception.Message) }
+}
+function RegYaz([string]$Yol, [string]$Ad, $Deger, [string]$Tur = 'DWord') { if (!(Test-Path -LiteralPath $Yol)) { $null = New-Item $Yol -Force }; Set-ItemProperty -LiteralPath $Yol -Name $Ad -Value $Deger -Type $Tur }
+
+# ---- BASLANGIC DURUMU ve PENCERE
+Yaz "`r`n== Bozulmadan onceki tarama"
+foreach ($k in $Kontroller | Where-Object { !$_.Derin -and !$_.Arac }) { foreach ($r in Invoke-Kontrol $k) { if ($r.Derece -ne 'İyi') { Yaz "  [$($r.Derece)] $($r.Id) / $($r.Ad): $($r.Bulgu)" } } }
+try {
+    Start-Process "$yer\OSysDoc.exe"; Start-Sleep 45
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $e = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $b = New-Object Drawing.Bitmap $e.Width, $e.Height
+    [Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save("$cikis\pencere.png")
+    $acik = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object CommandLine -like '*OSysDoc.ps1*')
+    Yaz "Pencere: $(if ($acik) { 'acildi, pencere.png' } else { 'ACILMADI' })"; $acik | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+} catch { Yaz "Pencere denenemedi: $_" }
+
+Yaz "`r`n== Onarimlar"
+# Servis denemelerinden once: DISM, TrustedInstaller servisine muhtac.
+YalnizKomut 'DISM + SFC' Dism 'DISM /Online /Cleanup-Image /RestoreHealth; sfc /scannow' 30
+# ---- KAYIT DEFTERI
+$wl = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+Dene 'Winlogon Shell' RegAcilis 'Shell' { RegYaz $wl Shell 'C:\kotu.exe' String } { (Deger $wl Shell) -eq 'explorer.exe' }
+Dene 'Winlogon Userinit' RegAcilis 'Userinit' { RegYaz $wl Userinit 'C:\Windows\system32\userinit.exe,C:\kotu.exe,' String }
+$exeKomut = 'HKLM:\SOFTWARE\Classes\exefile\shell\open\command'; $exeGeri = { Set-Item 'HKLM:\SOFTWARE\Classes\.exe' 'exefile'; Set-Item $exeKomut '"%1" %*' }
+Dene '.exe iliskisi: komut bozuk' RegExe '.' { Set-Item $exeKomut 'C:\kotu.exe "%1"' } { (Deger $exeKomut '') -eq '"%1" %*' } $exeGeri
+Dene '.exe iliskisi: tur bozuk' RegExe '.' { Set-Item 'HKLM:\SOFTWARE\Classes\.exe' 'bozuk' } $null $exeGeri
+$ilke = 'Software\Microsoft\Windows\CurrentVersion\Policies'
+Dene 'Gorev Yoneticisi engeli (HKCU)' RegKisit 'DisableTaskMgr' { RegYaz "HKCU:\$ilke\System" DisableTaskMgr 1 } $null { Remove-ItemProperty "HKCU:\$ilke\System" DisableTaskMgr -ErrorAction SilentlyContinue }
+Dene 'Denetim Masasi engeli (HKLM)' RegKisit 'NoControlPanel' { RegYaz "HKLM:\$ilke\Explorer" NoControlPanel 1 } $null { Remove-ItemProperty "HKLM:\$ilke\Explorer" NoControlPanel -ErrorAction SilentlyContinue }
+Dene 'regedit engeli (HKCU)' RegKisit 'DisableRegistryTools' { RegYaz "HKCU:\$ilke\System" DisableRegistryTools 1 } $null { Remove-ItemProperty "HKCU:\$ilke\System" DisableRegistryTools -ErrorAction SilentlyContinue }
+$ifeo = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options'
+Dene 'sethc yonlendirmesi' RegKisit 'sethc' { RegYaz "$ifeo\sethc.exe" Debugger 'C:\Windows\System32\cmd.exe' String } $null { Remove-ItemProperty "$ifeo\sethc.exe" Debugger -ErrorAction SilentlyContinue }
+Dene 'cmd yonlendirmesi' RegKisit 'cmd\.exe' { RegYaz "$ifeo\cmd.exe" Debugger 'C:\kotu.exe' String } $null { Remove-ItemProperty "$ifeo\cmd.exe" Debugger -ErrorAction SilentlyContinue }
+Dene 'Kirik baslangic kaydi' RegBaslangic "Deneme O'Brien" { foreach ($k in 'HKCU:\Software', 'HKLM:\SOFTWARE') { RegYaz "$k\Microsoft\Windows\CurrentVersion\Run" "Deneme O'Brien" '"C:\Program Files\Yok\yok.exe" /s' String } } { @(Get-ChildItem "$KayitKlasoru\yedek-*.reg").Count -ge 2 }
+$ortam = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment'; $yolAnahtari = Get-Item $ortam; $eskiYol = $yolAnahtari.GetValue('Path', '', 'DoNotExpandEnvironmentNames'); $eskiOrtam = $env:Path
+Dene 'PATH icinde System32 yok' RegPath '.' { RegYaz $ortam Path 'C:\Araclar;%SystemRoot%\System32\Wbem' ExpandString; $env:Path = 'C:\Araclar;C:\Windows\System32\Wbem' } { (Get-Item $ortam).GetValueKind('Path') -eq 'ExpandString' -and (Deger $ortam Path) -like '*C:\Araclar*' } { RegYaz $ortam Path $eskiYol ExpandString; $env:Path = $eskiOrtam }
+
+# ---- TEMIZLIK
+Dene 'Gecici dosyalar' Cop 'Geçici' {
+    $script:cop = "$env:TEMP\deneme-cop"; $null = New-Item -ItemType Directory "$cop\ic" -Force
+    foreach ($f in "$cop\ic\a.bin", "$env:windir\Temp\deneme-kilitli.bin", "$env:TEMP\deneme-yeni.bin") { $d = [IO.File]::Create($f); $d.SetLength(80MB); $d.Close() }
+    $t = (Get-Date).AddDays(-400)
+    foreach ($x in "$cop\ic\a.bin", "$env:windir\Temp\deneme-kilitli.bin", "$cop\ic", $cop) { $g = Get-Item -LiteralPath $x; $g.CreationTime = $t; $g.LastWriteTime = $t }
+    $script:kilit = [IO.File]::Open("$env:windir\Temp\deneme-kilitli.bin", 'Open', 'Read', 'None')
+} { !(Test-Path $cop) -and (Test-Path "$env:TEMP\deneme-yeni.bin") -and (Test-Path "$env:windir\Temp\deneme-kilitli.bin") } { $script:kilit.Close(); Remove-Item "$env:TEMP\deneme-yeni.bin", "$env:windir\Temp\deneme-kilitli.bin" }
+Dene 'Artik program kaydi' RegArtik 'Deneme' {
+    RegYaz 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\DenemeArtik' DisplayName 'Deneme Artik' String
+    RegYaz 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\DenemeArtik' UninstallString '"C:\Program Files\Yok\kaldir.exe"' String
+    $null = New-Item 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\DenemeArtik.exe' -Value 'C:\Program Files\Yok\DenemeArtik.exe' -Force }
+Dene 'Driver Booster gorevi' ArkaPlan 'otomatik' { Register-ScheduledTask 'Deneme Booster' -Action (New-ScheduledTaskAction -Execute 'C:\Program Files\IObit\Driver Booster\DriverBooster.exe') -Trigger (New-ScheduledTaskTrigger -AtLogOn) } $null { Unregister-ScheduledTask 'Deneme Booster' -Confirm:$false }
+
+# ---- PROGRAM KALDIRMA ve KALINTI
+Dene 'Program kaldirma + kalintilar' Kalinti 'Osys Deneme' {
+    $a = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\OsysDeneme'; $k = "$env:ProgramFiles\Osys Deneme Araci"
+    $null = New-Item -ItemType Directory -Force $k, "$env:APPDATA\Osys Deneme Araci"; Set-Content "$k\veri.txt" 'x'; Set-Content "$env:APPDATA\Osys Deneme Araci\ayar.txt" 'x'
+    RegYaz 'HKCU:\Software\Osys Deneme Araci' Ayar 1
+    Set-Content C:\osys-kaldir.cmd "ping -n 4 127.0.0.1 >nul`r`nreg delete HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\OsysDeneme /f" -Encoding ASCII
+    RegYaz $a DisplayName 'Osys Deneme Araci' String; RegYaz $a UninstallString 'C:\osys-kaldir.cmd' String; RegYaz $a InstallLocation $k String
+    $s = Tara Programlar | Where-Object Ad -eq 'Osys Deneme Araci'; if (!$s) { throw 'program listede yok' }
+    $n = Calistir Programlar $s.Komut; if ($n) { throw $n }; if (Test-Path $a) { throw 'program kaldirilmadi' }
+    if (@(Kalintilar).Count -ne 3) { throw "3 kalinti beklenirdi: $((Kalintilar | ForEach-Object Yol) -join ', ')" }
+} { !(Test-Path "$env:ProgramFiles\Osys Deneme Araci") -and !(Test-Path "$env:APPDATA\Osys Deneme Araci") -and !(Test-Path 'HKCU:\Software\Osys Deneme Araci') }
+
+# ---- ARACLAR: baslangic, gizlilik, kopya
+try {
+    RegYaz 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' 'DenemeAcilis' 'C:\Windows\notepad.exe' String; $h = @()
+    foreach ($adim in 'Açık', 'Kapalı') { $s = Tara Baslangic | Where-Object Ad -eq 'DenemeAcilis'; if ($s.Derece -ne $adim) { throw "beklenen $adim, gorulen $($s.Derece)" }; $h += Calistir Baslangic $s.Komut }
+    $s = Tara Baslangic | Where-Object Ad -eq 'DenemeAcilis'
+    Yaz ("{0,-11} Baslangic: kapat ve geri ac {1}" -f $(if ($s.Derece -eq 'Açık') { 'GECTI' } else { 'KALDI' }), ($h -join ' '))
+} catch { Yaz "KALDI       Baslangic | $_" }
+try {
+    function Durum { foreach ($a in GizlilikAyarlari) { foreach ($d in $a.Degerler) { "$($a.Id)|$($d.Yol)|$($d.Ad)=$(Deger "Registry::$($d.Yol)" $d.Ad)" } } }
+    $once = @(Durum); $l = @(Tara Gizlilik | Where-Object Dugme -eq 'Kapat')
+    $h = @(Calistir Gizlilik ($l.Komut -join "`r`n") 10); $acik = @(Tara Gizlilik | Where-Object Derece -eq 'Açık')
+    $g = @(Tara Gizlilik | Where-Object Dugme -eq 'Geri al'); $h += Calistir Gizlilik ($g.Komut -join "`r`n") 10
+    $fark = @(Compare-Object $once @(Durum))
+    Yaz ("{0,-11} Gizlilik: {1} ayar kapatildi, {2} geri alindi | {3}" -f $(if ($acik -or $fark -or $l.Count -ne $g.Count) { 'KALDI' } else { 'GECTI' }), $l.Count, $g.Count, ((@($h) + @($acik.Ad | ForEach-Object { "hala acik: $_" }) + @($fark | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" }) | Where-Object { $_ }) -join ' | '))
+} catch { Yaz "KALDI       Gizlilik | $_" }
+try {
+    $bel = [Environment]::GetFolderPath('MyDocuments'); $ind = "$env:USERPROFILE\Downloads"; $null = New-Item -ItemType Directory -Force $bel, $ind
+    $v = New-Object byte[] 3MB; (New-Object Random 5).NextBytes($v); [IO.File]::WriteAllBytes("$bel\resim.dat", $v); [IO.File]::WriteAllBytes("$ind\resim (1).dat", $v)
+    $sure = Measure-Command { $s = @(Tara Kopya | Where-Object Ad -like '*resim*') }; Yaz "BILGI       Kopya aramasi: $([int]$sure.TotalSeconds) saniye"; if ($s.Count -ne 1) { throw "1 kopya beklenirdi: $(Ozet $s)" }
+    $n = Calistir Kopya $s[0].Komut; $tamam = !(Test-Path -LiteralPath "$ind\resim (1).dat") -and (Test-Path "$bel\resim.dat")
+    Yaz ("{0,-11} Kopya dosya silme {1}" -f $(if ($tamam) { 'GECTI' } else { 'KALDI' }), $n)
+} catch { Yaz "KALDI       Kopya | $_" }
+
+# ---- SERVISLER
+foreach ($x in 'Audiosrv', 'LanmanWorkstation', 'CryptSvc') { Dene "Temel servis: $x" ServisTemel "^$x$" { Set-Service $x -StartupType Disabled; Stop-Service $x -Force }.GetNewClosure() { (Get-Service $x).Status -eq 'Running' }.GetNewClosure() }
+foreach ($x in 'wuauserv', 'BITS', 'UsoSvc', 'TrustedInstaller', 'W32Time', 'VSS', 'swprv', 'Spooler') {
+    Dene "Devre disi servis: $x" ServisKapali "^$x$" { & sc.exe config $x start= disabled }.GetNewClosure()
+}
+# Korumali servisler: kayit defterine yazilan "devre disi" yeniden baslatmadan taramada gorunmez; komutun ayari geri yazdigina bakilir.
+foreach ($x in 'msiserver', 'wscsvc', 'RpcSs', 'DcomLaunch', 'Dnscache', 'mpssvc', 'BFE', 'Schedule') {
+    $y = "HKLM:\SYSTEM\CurrentControlSet\Services\$x"; $eski = Deger $y Start
+    try { RegYaz $y Start 4 } catch { Yaz "BILGI       Korumali servis: $x | kayit defteri de kapali, bu yolla bozulamaz"; continue }
+    $n = Calistir ServisKorumali (ServisKomutu $x $(if ($eski -eq 2) { 'Automatic' } else { 'Manual' })); $simdi = Deger $y Start; RegYaz $y Start $eski
+    Yaz ("{0,-11} Korumali servis: {1} | {2} -> 4 -> {3} {4}" -f $(if ($simdi -eq $eski) { 'GECTI' } else { 'KALDI' }), $x, $eski, $simdi, $n)
+}
+# Korumali servislerde Set-Service "erisim engellendi" der; hangilerinde onarim ise yaramaz?
+$engelli = foreach ($x in 'RpcSs','DcomLaunch','EventLog','Winmgmt','CryptSvc','Dhcp','Dnscache','nsi','LanmanWorkstation','mpssvc','BFE','Schedule','ProfSvc','Power','PlugPlay','Audiosrv','AudioEndpointBuilder','UserManager') { try { Set-Service $x -StartupType "$((Get-Service $x).StartType)" } catch { $x } }
+Yaz "BILGI       Baslangic turu degistirilemeyen temel servisler: $($engelli -join ', ')"
+Dene 'Hatayla duran servis (Spooler)' ServisHata 'Spooler' { Set-Service Spooler -StartupType Automatic; Start-Service Spooler; & sc.exe failure Spooler reset= 0 actions= '""'; Stop-Process -Name spoolsv -Force; Start-Sleep 3 } { (Get-Service Spooler).Status -eq 'Running' }
+Dene 'Dosyasi silinmis servis' ServisKirik 'DenemeServis' { $y = 'HKLM:\SYSTEM\CurrentControlSet\Services\DenemeServis'; RegYaz $y ImagePath '"C:\Program Files\Yok\servis.exe"' ExpandString; RegYaz $y Start 2; RegYaz $y Type 16 } { (Deger 'HKLM:\SYSTEM\CurrentControlSet\Services\DenemeServis' Start) -eq 4 }
+
+# ---- DISK, SISTEM, DONANIM
+Dene 'TRIM kapali' Trim '.' { & fsutil.exe behavior set DisableDeleteNotify 1 }
+Dene 'Hatali isaretli surucu (sanal disk)' DosyaSistemi 'V:' {
+    Set-Content C:\vhd.txt "create vdisk file=C:\deneme.vhdx maximum=256`r`nattach vdisk`r`ncreate partition primary`r`nformat fs=ntfs quick label=DENEME`r`nassign letter=V" -Encoding ASCII
+    $c = & diskpart.exe /s C:\vhd.txt; if (!(Test-Path V:\)) { throw "sanal disk acilamadi: $($c -join ' ')" }
+    & fsutil.exe dirty set V: }
+# Get-PnpDevice kullanilmaz: modulu, hata kodunu sayi yerine ad olarak gosterir ve OSysDoc'un gordugunu degistirir.
+Dene 'Devre disi aygit' Aygit '^(?!Aygıt sürücüleri$)' {
+    foreach ($a in Get-CimInstance Win32_PnPEntity -Filter 'ConfigManagerErrorCode=0' | Where-Object { $_.PNPClass -in 'MEDIA', 'Mouse', 'Ports', 'HIDClass', 'System' -and $_.DeviceID -notlike 'ACPI*' }) {
+        & pnputil.exe /disable-device $a.DeviceID | Out-Null
+        if ((Get-CimInstance Win32_PnPEntity -Filter "DeviceID='$($a.DeviceID.Replace('\', '\\'))'").ConfigManagerErrorCode -eq 22) { Yaz "BILGI       Kapatilan aygit: $($a.Name)"; return }
+    }
+    throw 'kapatilabilen aygit yok' }
+Dene 'Sistem korumasi kapali' GeriYukleme '.' { Disable-ComputerRestore -Drive "$env:SystemDrive\"; RegYaz 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore' RPSessionInterval 0 }
+try { Checkpoint-Computer -Description 'OSysDoc' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop; Yaz "BILGI       Geri yukleme noktasi olusturuldu: $(@(Get-ComputerRestorePoint).Count)" } catch { Yaz "BILGI       Geri yukleme noktasi olusturulamadi: $_" }
+Dene 'WinRE kapali' WinRE '.' { & reagentc.exe /disable }
+YalnizKomut 'WMI deposu onarimi' Wmi 'winmgmt /salvagerepository'
+$u = Get-AppxPackage | Where-Object { !$_.IsFramework -and !$_.IsResourcePackage } | Select-Object -First 1
+if ($u) { YalnizKomut "Uygulama yeniden kaydi: $($u.Name)" Appx "Get-AppxPackage $(Tirnak $u.Name) | ForEach-Object { Add-AppxPackage -DisableDevelopmentMode -Register (Join-Path `$_.InstallLocation 'AppxManifest.xml') }" } else { Yaz 'DENENEMEDI  Appx | Sandbox icinde uygulama paketi yok' }
+
+# ---- GUNCELLEME, AG, GUVENLIK, SAAT, YAZICI
+Dene 'Basarisiz guncelleme' WuHata '.' {
+    New-WinEvent -ProviderName Microsoft-Windows-WindowsUpdateClient -Id 20 -Version 1 -Payload @([int]-2145124329, 'Deneme guncellemesi', [guid]::NewGuid(), [uint32]1, [guid]::NewGuid()) -WarningAction SilentlyContinue
+    $null = New-Item -ItemType Directory -Force "$env:windir\SoftwareDistribution"; Start-Sleep 2 } { @(Get-ChildItem $env:windir -Directory -Filter 'SoftwareDistribution.eski-*').Count -ge 1 }
+$vekil = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+Dene 'Olu proxy' Proxy '.' { RegYaz $vekil ProxyServer '127.0.0.1:9' String; RegYaz $vekil ProxyEnable 1 } $null { RegYaz $vekil ProxyEnable 0 }
+Dene 'Guvenlik duvari kapali' Duvar '.' { Set-NetFirewallProfile -All -Enabled False }
+Dene 'Saat 10 dakika ileri' Saat '.' { $script:kronometre = [Diagnostics.Stopwatch]::StartNew(); $script:dogru = Get-Date; Stop-Service W32Time -ErrorAction SilentlyContinue; Set-Date (Get-Date).AddMinutes(10) } $null { if ([Math]::Abs(((Get-Date) - $script:dogru.Add($script:kronometre.Elapsed)).TotalMinutes) -gt 1) { Set-Date $script:dogru.Add($script:kronometre.Elapsed) } }
+Dene 'Takili yazdirma isi' Yazici '.' {
+    Start-Service Spooler; Add-PrinterDriver 'Generic / Text Only'; Add-PrinterPort 'C:\deneme-yazici.prn'; Add-Printer 'Deneme' -DriverName 'Generic / Text Only' -PortName 'C:\deneme-yazici.prn'
+    $null = Get-CimInstance Win32_Printer -Filter "Name='Deneme'" | Invoke-CimMethod -MethodName Pause; 'deneme' | Out-Printer 'Deneme'; Start-Sleep 3
+    $script:kronometre = [Diagnostics.Stopwatch]::StartNew(); $script:dogru = Get-Date; Set-Date (Get-Date).AddHours(2) } $null { Set-Date $script:dogru.Add($script:kronometre.Elapsed) }
+$ag = Get-NetAdapter | Where-Object Status -eq 'Up' | Select-Object -First 1
+if ($ag) { Dene 'Yanlis DNS sunucusu' Internet '.' { Set-DnsClientServerAddress -InterfaceIndex $ag.ifIndex -ServerAddresses 192.0.2.1; Clear-DnsClientCache } $null { Set-DnsClientServerAddress -InterfaceIndex $ag.ifIndex -ResetServerAddresses; Clear-DnsClientCache } }
+
+YalnizKomut 'Winsock / IP sifirlama' Internet 'netsh winsock reset; netsh int ip reset'
+
+$p = Start-Process "$yer\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru; $null = $p.WaitForExit(120000); Start-Sleep 3
+Yaz "`r`nKaldirma: $(if (Test-Path "$yer\OSysDoc.exe") { 'KALDI' } else { 'GECTI' }); Kayitlar duruyor: $(Test-Path "$yer\Kayitlar")"
+Yaz "Bitti: $(Get-Date -Format 'HH:mm')"; Set-Content "$cikis\bitti.txt" 'tamam'

@@ -36,7 +36,13 @@ function SonOnarimdanBeri([string]$KontrolId, [int]$Gun) {
 # Kayit defterinden silmeden once anahtarin yedegini alan komut uretir.
 function SilmeKomutu([string]$Anahtar, [string]$Ad) {
     $yedek = Join-Path $KayitKlasoru ("yedek-{0:yyyyMMdd-HHmmss}-{1}.reg" -f (Get-Date), [guid]::NewGuid().ToString('N').Substring(0, 6))
+    # Bu engel reg.exe'yi de durdurur; yedek dosyasi elle yazilir.
+    if ($Ad -eq 'DisableRegistryTools') { return "Set-Content -LiteralPath $(Tirnak $yedek) -Encoding Unicode -ErrorAction Stop -Value 'Windows Registry Editor Version 5.00', '', $(Tirnak "[$Anahtar]"), $(Tirnak ('"{0}"=dword:{1:x8}' -f $Ad, [int](Deger "Registry::$Anahtar" $Ad))); Remove-ItemProperty -LiteralPath $(Tirnak "Registry::$Anahtar") -Name $Ad" }
     "reg export $(Tirnak $Anahtar) $(Tirnak $yedek) /y; if (`$LASTEXITCODE -eq 0) { Remove-ItemProperty -LiteralPath $(Tirnak "Registry::$Anahtar") -Name $(Tirnak $Ad) }"
+}
+# Korumali servislerde (msiserver, BFE...) Set-Service yoneticiye de "erisim engellendi" der; ayar kayit defterine yazilir.
+function ServisKomutu([string]$Ad, [string]$Tip) {
+    "try { Set-Service $Ad -StartupType $Tip -ErrorAction Stop } catch { Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\$Ad' Start $(@{ Automatic = 2; Manual = 3 }[$Tip]) -Type DWord -ErrorAction Stop; Write-Host $(Tirnak (Cevir 'Ayar, bilgisayar yeniden başlatılınca geçerli olur.')) -ForegroundColor Yellow }"
 }
 # Calistirma satirindan program yolunu cikarir; emin olunamazsa $null doner.
 function ProgramYolu([string]$Satir) {
@@ -417,11 +423,13 @@ $Kontroller = $OzelKontroller + @(
 # ---------------------------------------------------------------- DEPOLAMA
 @{ Id='DiskSaglik'; Kategori='Disk ve Depolama'; Ad='Disk sağlığı'; Tara={
     $d = @(Get-PhysicalDisk); $kotu = @($d | Where-Object HealthStatus -ne 'Healthy')
+    if (!$d) { return Sonuc 'Bilinmiyor' 'Disk listesi okunamadı.' }
     if (!$kotu) { return Sonuc 'İyi' "$($d.Count) disk sağlıklı görünüyor." }
     foreach ($x in $kotu) { Sonuc $(if ("$($x.HealthStatus)" -eq 'Unhealthy') {'Kötü'} else {'Orta'}) "Durum: $($x.HealthStatus) / $($x.OperationalStatus). Hemen yedek al; komutla onarılamaz." -Ad $x.FriendlyName } } }
 @{ Id='DiskAsinma'; Kategori='Disk ve Depolama'; Ad='SSD aşınması, sıcaklık, okuma hataları'; Yonetici=$true; Tara={
-    $sorun = 0
-    foreach ($x in Get-PhysicalDisk) {
+    $sorun = 0; $d = @(Get-PhysicalDisk)
+    if (!$d) { return Sonuc 'Bilinmiyor' 'Disk listesi okunamadı.' }
+    foreach ($x in $d) {
         $r = $x | Get-StorageReliabilityCounter -ErrorAction SilentlyContinue
         if (!$r) { continue }
         $m = @(); $agir = $false
@@ -433,6 +441,7 @@ $Kontroller = $OzelKontroller + @(
     if (!$sorun) { Sonuc 'İyi' 'Disklerin bildirdiği değerlerde sorun yok.' } } }
 @{ Id='BosAlan'; Kategori='Disk ve Depolama'; Ad='Boş disk alanı'; Tara={
     $sorun = 0; $v = @(Get-Volume | Where-Object { $_.DriveType -eq 'Fixed' -and $_.DriveLetter -and $_.Size })
+    if (!$v) { return Sonuc 'Bilinmiyor' 'Disk listesi okunamadı.' }
     foreach ($x in $v) {
         $gb = $x.SizeRemaining / 1GB; $y = 100 * $x.SizeRemaining / $x.Size
         $derece = if ($y -lt 5 -or $gb -lt 5) {'Kötü'} elseif ($y -lt 10 -or $gb -lt 15) {'Orta'}
@@ -454,7 +463,7 @@ $Kontroller = $OzelKontroller + @(
     $hangi = @(foreach ($n in $no) { "Disk $n (şu an: $((Get-Disk -Number $n -ErrorAction SilentlyContinue).FriendlyName))." }) -join ' '
     Sonuc $(if ($agir) {'Kötü'} else {'Orta'}) "Son 30 günde $agir ciddi, $hafif geçici disk hatası. $hangi Yedek al, bağlantıyı kontrol et." 'Start-Process eventvwr.msc' 'Aç' } }
 @{ Id='Trim'; Kategori='Disk ve Depolama'; Ad='SSD TRIM'; Tara={
-    if ((Deger 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' 'NtfsDisableDeleteNotification') -eq 1) {
+    if ((Deger 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' 'DisableDeleteNotification') -eq 1) {
         Sonuc 'Orta' 'TRIM kapalı; SSD zamanla yavaşlar.' 'fsutil behavior set DisableDeleteNotify 0' -Toplu
     } else { Sonuc 'İyi' 'TRIM açık.' } } }
 @{ Id='DerinDisk'; Kategori='Disk ve Depolama'; Ad='C: çevrimiçi dosya sistemi taraması'; Yonetici=$true; Derin=$true; Tara={
@@ -525,8 +534,9 @@ $Kontroller = $OzelKontroller + @(
     else { Sonuc 'Kötü' 'Program açma ilişkisi bozulmuş.' "Set-Item 'HKLM:\SOFTWARE\Classes\.exe' 'exefile'; Set-Item 'HKLM:\SOFTWARE\Classes\exefile\shell\open\command' '`"%1`" %*'" } } }
 @{ Id='RegKisit'; Kategori='Kayıt Defteri'; Ad='Engellenmiş sistem araçları'; Tara={
     $sorun = 0
-    foreach ($kok in 'HKEY_CURRENT_USER','HKEY_LOCAL_MACHINE') {
-        foreach ($p in @(@('System','DisableTaskMgr'), @('System','DisableRegistryTools'), @('Explorer','NoControlPanel'))) {
+    # DisableRegistryTools basta: acikken digerlerinin yedegi (reg export) alinamaz.
+    foreach ($p in @(@('System','DisableRegistryTools'), @('System','DisableTaskMgr'), @('Explorer','NoControlPanel'))) {
+        foreach ($kok in 'HKEY_CURRENT_USER','HKEY_LOCAL_MACHINE') {
             $y = "$kok\Software\Microsoft\Windows\CurrentVersion\Policies\$($p[0])"
             if (Deger "Registry::$y" $p[1]) { $sorun++; Sonuc 'Orta' "$($p[1]) ayarı açık ($kok). Bilerek yapmadıysan kaldır." (SilmeKomutu $y $p[1]) -Ad $p[1] }
         }
@@ -672,7 +682,7 @@ $Kontroller = $OzelKontroller + @(
         if (!$x) { $sorun++; Sonuc 'Kötü' 'Servis sistemde bulunamadı.' 'DISM /Online /Cleanup-Image /RestoreHealth; sfc /scannow' -Ad $ad }
         elseif ($x.State -ne 'Running') { $sorun++
             $tip = if ($ad -eq 'PlugPlay') {'Manual'} else {'Automatic'}
-            Sonuc 'Kötü' "$($x.DisplayName): $($x.State), başlangıç: $($x.StartMode)" "Set-Service $ad -StartupType $tip; Start-Service $ad" -Ad $ad -Toplu }
+            Sonuc 'Kötü' "$($x.DisplayName): $($x.State), başlangıç: $($x.StartMode)" "$(ServisKomutu $ad $tip); Start-Service $ad" -Ad $ad -Toplu }
     }
     if (!$sorun) { Sonuc 'İyi' "$($temel.Count) temel servisin tamamı çalışıyor." } } }
 @{ Id='ServisKapali'; Kategori='Servisler'; Ad='Devre dışı bırakılmış servisler'; Tara={
@@ -682,7 +692,7 @@ $Kontroller = $OzelKontroller + @(
     foreach ($ad in $varsayilan.Keys) {
         $x = $s | Where-Object Name -eq $ad
         if ($x) { $sorun++
-            Sonuc $(if ($ad -in 'wuauserv','BITS','TrustedInstaller','msiserver') {'Kötü'} else {'Orta'}) "$($x.DisplayName) devre dışı. Bilerek kapattıysan dokunma." "Set-Service $ad -StartupType $($varsayilan[$ad])" -Ad $ad }
+            Sonuc $(if ($ad -in 'wuauserv','BITS','TrustedInstaller','msiserver') {'Kötü'} else {'Orta'}) "$($x.DisplayName) devre dışı. Bilerek kapattıysan dokunma." (ServisKomutu $ad $varsayilan[$ad]) -Ad $ad }
     }
     if (!$sorun) { Sonuc 'İyi' 'Güncelleme, yükleme, yedekleme ve yazıcı servisleri kullanılabilir.' } } }
 @{ Id='ServisHata'; Kategori='Servisler'; Ad='Hata ile duran servisler'; Tara={
@@ -748,6 +758,9 @@ $Kontroller = $OzelKontroller + @(
     if ($dns) {
         try { $w = Invoke-WebRequest http://www.msftconnecttest.com/connecttest.txt -UseBasicParsing -TimeoutSec 10; if ("$($w.Content)" -match 'Microsoft Connect Test') { return Sonuc 'İyi' 'DNS ve internet çalışıyor.' } } catch { }
         return Sonuc 'Orta' 'DNS çalışıyor ama internet testi başarısız. Onarım sonrası yeniden başlat.' 'netsh winsock reset; netsh int ip reset' }
+    $elle = @(foreach ($a in Get-NetAdapter -Physical | Where-Object Status -eq 'Up') { foreach ($t in 'Tcpip','Tcpip6') {
+        if ($d = Deger "HKLM:\SYSTEM\CurrentControlSet\Services\$t\Parameters\Interfaces\$($a.InterfaceGuid)" NameServer) { [pscustomobject]@{ No = $a.ifIndex; Adres = $d } } } })
+    if ($elle) { return Sonuc 'Kötü' "Adresler çözülemiyor ve DNS sunucusu elle girilmiş: $($elle.Adres -join ', '). Onarım otomatik adrese döner." "$(($elle.No | Select-Object -Unique | ForEach-Object { "Set-DnsClientServerAddress -InterfaceIndex $_ -ResetServerAddresses" }) -join '; '); ipconfig /flushdns" }
     Sonuc 'Kötü' 'Ağ bağlı ama adresler çözülemiyor (DNS).' 'ipconfig /flushdns; ipconfig /renew; ipconfig /registerdns' -Toplu } }
 @{ Id='Proxy'; Kategori='Ağ ve İnternet'; Ad='Vekil sunucu (proxy)'; Tara={
     $y = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'

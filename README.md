@@ -2,7 +2,7 @@
 
 **OSysDoc** checks Windows, rates what it finds and repairs problems with the button next to them. The interface is available in English, German, French, Spanish, Italian, Portuguese, Russian and Turkish.
 
-> **Beta.** OSysDoc has been tested on one computer so far, and not every repair has been run on a real fault. Make a backup before large repairs and report problems under [Issues](../../issues).
+> **Beta.** OSysDoc has been tested on one computer and in Windows Sandbox, where most repairs were run on faults made on purpose (see `deneme`). Driver, physical disk, recovery environment and system file (DISM/SFC) repairs have not been proven on a real fault yet. Make a backup before large repairs and report problems under [Issues](../../issues).
 
 *Türkçe açıklama aşağıda.*
 
@@ -19,7 +19,7 @@ Scanning changes nothing. A restore point is requested before the first repair, 
 
 ## Install
 
-Download `OSysDoc-Setup-0.9.0-beta.exe` from [Releases](../../releases) and run it. It needs Windows 11 (x64) and administrator permission.
+Download `OSysDoc-Setup-0.9.1-beta.exe` from [Releases](../../releases) and run it. It needs Windows 11 (x64) and administrator permission.
 
 The setup file is not digitally signed, so Windows SmartScreen may warn you. Choose *More info*, then *Run anyway*, only if you downloaded it from this page.
 
@@ -61,13 +61,13 @@ Copy `program/Diller/en.txt` to a two-letter name such as `de.txt`, put the lang
 - **Bakım:** sürücü güncelleme, geçici dosyalar, kayıt defteri artıkları, büyük klasörler ve kopya dosyalar.
 - **Sistem:** kurulu programlar, başlangıç öğeleri ve gizlilik ayarları.
 
-Bu bir beta sürümüdür: şimdiye kadar tek bilgisayarda denendi, onarımların hepsi gerçek arızada çalıştırılmadı. Büyük onarımlardan önce yedek al, sorunları [Issues](../../issues) sayfasına yaz.
+Bu bir beta sürümüdür: tek bilgisayarda ve Windows Sandbox'ta denendi. Onarımların çoğu Sandbox'ta bilerek yapılan arızalarda çalıştırıldı; sürücü, fiziksel disk, kurtarma ortamı ve sistem dosyası (DISM/SFC) onarımları henüz gerçek arızada kanıtlanmadı. Büyük onarımlardan önce yedek al, sorunları [Issues](../../issues) sayfasına yaz.
 
 Tarama hiçbir şeyi değiştirmez. Her onarım, çalıştıracağı komutu önce gösterir.
 
 Program geliştiricisine hiçbir veri göndermez.
 
-**Kurulum:** [Releases](../../releases) sayfasından `OSysDoc-Setup-0.9.0-beta.exe` dosyasını indirip çalıştır. Dosya dijital imzalı olmadığı için Windows uyarı gösterebilir.
+**Kurulum:** [Releases](../../releases) sayfasından `OSysDoc-Setup-0.9.1-beta.exe` dosyasını indirip çalıştır. Dosya dijital imzalı olmadığı için Windows uyarı gösterebilir.
 
 **Yapım:** Fikir ve yönlendirme [jack0356](https://github.com/jack0356). Claude Opus 5.6 (Anthropic) ile yazılmıştır.
 
