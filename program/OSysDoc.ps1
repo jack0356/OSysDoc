@@ -187,6 +187,9 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
           <Button x:Name="HizliTara" Uid="&#xE721;" Background="#3F6C8F" Content="Hızlı Tara" FontWeight="SemiBold"/>
           <Button x:Name="DerinTara" Uid="&#xE9D9;" Background="#5A5A94" Content="Derin Tara" ToolTip="Disk ve sistem dosyalarını da ayrıntılı tarar; uzun sürer." Margin="8,0"/>
           <Button x:Name="TumunuOnar" Uid="&#xE90F;" Background="#34706E" Content="Tümünü Onar" IsEnabled="False"/>
+          <Grid x:Name="AraYeri" Width="210" Margin="0,0,8,3" Visibility="Collapsed"><Border Background="#323539" BorderBrush="#565B61" BorderThickness="1" CornerRadius="7"/>
+            <TextBlock x:Name="AraIpucu" Text="Listede ara" Foreground="#8F959C" Margin="13,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+            <TextBox x:Name="Ara" AutomationProperties.Name="Listede ara" Background="Transparent" BorderThickness="0" Foreground="#E8E8E8" CaretBrush="#E8E8E8" Margin="10,0" VerticalContentAlignment="Center"/></Grid>
           <Button x:Name="HepsiniSec" Uid="&#xE73A;" Background="#56677A" Content="Hepsini Seç" Visibility="Collapsed" Margin="0,0,8,0"/>
           <Button x:Name="ListeTara" Uid="&#xE72C;" Background="#3F6C8F" Content="Bu Listeyi Tara" FontWeight="SemiBold" Visibility="Collapsed"/>
         </StackPanel>
@@ -289,7 +292,7 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
 </Window>
 "@
 $w = [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader $xaml))
-foreach ($n in 'Filtreler','HizliTara','DerinTara','TumunuOnar','Kayitlar','DilDugme','Baslik','Durum','Nabiz','Benek','Logo','SeciliOnar','SecimYazi','ListeTara','HepsiniSec','Govde','Karsilama','KFon','Sahne','Nefes','Halka','Cember','Mercek','KYazi','KBaslik','KAlt','KLogo','Duman','Liste','Serit','MenuAlani','SahneYeri','SorunBildir','Haftalik','Cam1','Cam2') { Set-Variable $n $w.FindName($n) }
+foreach ($n in 'Filtreler','HizliTara','DerinTara','TumunuOnar','Kayitlar','DilDugme','Baslik','Durum','Nabiz','Benek','Logo','SeciliOnar','SecimYazi','ListeTara','HepsiniSec','Govde','Karsilama','KFon','Sahne','Nefes','Halka','Cember','Mercek','KYazi','KBaslik','KAlt','KLogo','Duman','Liste','Serit','MenuAlani','SahneYeri','SorunBildir','Haftalik','Cam1','Cam2','Ara','AraYeri','AraIpucu') { Set-Variable $n $w.FindName($n) }
 
 $satirlar = New-Object 'Collections.ObjectModel.ObservableCollection[object]'
 $gorunum = [Windows.Data.CollectionViewSource]::GetDefaultView($satirlar)
@@ -367,9 +370,12 @@ function SikayetBak([string]$Id) {
     }
 }
 function SikayetKapat { $script:sikayet = $null; TaramaYazisi; Sutunlar; $gorunum.Refresh(); Guncelle }
+# Turkce I/ı/İ/i ayrimi aramayi bozmasin: "nvidia" yazinca "NVIDIA" da bulunur.
+function AramaSade([string]$m) { ($m -creplace '[ıİ]', 'i').ToLowerInvariant() }
+$script:aranan = ''
 function Gorunur($x) {
     if (SikayetAcik) { return $x.Id -in $script:sikayet.Idler -and !$x.Gizli }
-    if ($AracMenusu[$script:secim]) { return $x.Arac -and $x.Kategori -like $AracMenusu[$script:secim] }
+    if ($AracMenusu[$script:secim]) { return $x.Arac -and $x.Kategori -like $AracMenusu[$script:secim] -and (!$script:aranan -or (AramaSade "$($x.YAd) $($x.YBulgu)").Contains($script:aranan)) }
     if ($x.Arac) { return $false }
     if ($script:secim -eq 'Görmezden gelinen') { return $x.Gizli }
     if ($x.Gizli) { return $false }
@@ -403,6 +409,7 @@ function Guncelle {
     $tumu = $script:secim -eq 'Tümü'; $gorunen = @($satirlar | Where-Object { Gorunur $_ }); $secilebilir = @($gorunen | Where-Object { Topluca $_ })
     $HizliTara.Visibility = $DerinTara.Visibility = $TumunuOnar.Visibility = if ($tumu) { 'Visible' } else { 'Collapsed' }
     $ListeTara.Visibility = if ($tumu) { 'Collapsed' } else { 'Visible' }
+    $AraYeri.Visibility = if ($AracMenusu[$script:secim] -and !(SikayetAcik) -and ($script:aranan -or $gorunen.Count -gt 12)) { 'Visible' } else { 'Collapsed' }
     $ListeTara.Content = Cevir $(if ($script:secim -eq 'Sürücüler') { 'Sürücüleri Tara' } elseif ($script:secim -eq 'Disk') { 'Diskleri Analiz Et' } else { 'Bu Listeyi Tara' })
     $ListeTara.IsEnabled = !$mesgul -and ($gorunen.Count -gt 0 -or $script:secim -in 'Disk','Sürücüler')
     $HepsiniSec.Visibility = if (!$tumu -and ($secilebilir -or (SikayetAcik))) { 'Visible' } else { 'Collapsed' }
@@ -778,6 +785,8 @@ $HepsiniSec.Add_Click({
 })
 $HizliTara.Add_Click({ TumTarama $false })
 $DerinTara.Add_Click({ TumTarama $true })
+$Ara.Add_TextChanged({ $AraIpucu.Visibility = if ($Ara.Text) { 'Hidden' } else { 'Visible' }; $script:aranan = AramaSade $Ara.Text.Trim(); $gorunum.Refresh(); Guncelle })
+$Ara.Add_KeyDown({ param($g, $e) if ($e.Key -eq 'Escape') { $Ara.Clear() } })
 $Kayitlar.Add_Click({ Start-Process explorer.exe "`"$KayitKlasoru`"" })
 $SorunBildir.Add_Click({
     $r = "``````text`r`n$(SorunRaporu $satirlar @(Get-Content -LiteralPath $SonucDosyasi -Encoding UTF8 -Tail 10 -ErrorAction SilentlyContinue | Where-Object { !(KilitliMi $_) }))`r`n``````"
@@ -829,7 +838,7 @@ $Serit.Add_SizeChanged({ $g = if ($Serit.ActualWidth -lt 990) { 'Collapsed' } el
 ($MenuOgeleri | Where-Object Tag -eq 'Ne Sorunun Var?').Add_Click({ if ($script:sikayet) { SikayetKapat } })
 foreach ($b in $MenuOgeleri) { $b.Add_Checked({
     $x = $this; if ($script:sikayet) { $script:sikayet = $null; TaramaYazisi }; $script:yeniSecilen = $this; GrupAc ($Gruplar | Where-Object { $_.Ogeler -contains $x }); SahneSec
-    $script:secim = $this.Tag; [Windows.Controls.VirtualizingPanel]::SetIsVirtualizingWhenGrouping($Liste, [bool]$AracMenusu[$script:secim]); Sutunlar; $gorunum.Refresh(); $script:menuBekliyor = $true; Guncelle
+    $script:secim = $this.Tag; $Ara.Clear(); [Windows.Controls.VirtualizingPanel]::SetIsVirtualizingWhenGrouping($Liste, [bool]$AracMenusu[$script:secim]); Sutunlar; $gorunum.Refresh(); $script:menuBekliyor = $true; Guncelle
     Canlandir $Liste ([Windows.UIElement]::OpacityProperty) 1 220 0
     Canlandir $Liste.RenderTransform ([Windows.Media.TranslateTransform]::XProperty) 0 260 24
 }) }

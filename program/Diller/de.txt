@@ -653,3 +653,4 @@ OSysDoc açılamadı: {0} => OSysDoc konnte nicht gestartet werden: {0}
 Beklenmedik bir hata oldu: {0} => Ein unerwarteter Fehler ist aufgetreten: {0}
 Eski güncelleme dosyaları => Alte Updatedateien
 {0} MB. Güncelleme onarımının kenara ayırdığı dosyalar; Windows yenilerini oluşturdu. Silinen geri gelmez. => {0} MB. Dateien, die die Update-Reparatur beiseitegelegt hat; Windows hat neue erstellt. Gelöschte Dateien lassen sich nicht wiederherstellen.
+Listede ara => Liste durchsuchen

@@ -656,3 +656,4 @@ OSysDoc açılamadı: {0} => OSysDoc could not start: {0}
 Beklenmedik bir hata oldu: {0} => An unexpected error occurred: {0}
 Eski güncelleme dosyaları => Old update files
 {0} MB. Güncelleme onarımının kenara ayırdığı dosyalar; Windows yenilerini oluşturdu. Silinen geri gelmez. => {0} MB. Files set aside by the update repair; Windows has created new ones. Deleted files cannot be recovered.
+Listede ara => Search this list

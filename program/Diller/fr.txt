@@ -653,3 +653,4 @@ OSysDoc açılamadı: {0} => Impossible de démarrer OSysDoc : {0}
 Beklenmedik bir hata oldu: {0} => Une erreur inattendue s'est produite : {0}
 Eski güncelleme dosyaları => Anciens fichiers de mise à jour
 {0} MB. Güncelleme onarımının kenara ayırdığı dosyalar; Windows yenilerini oluşturdu. Silinen geri gelmez. => {0} Mo. Fichiers mis de côté par la réparation des mises à jour ; Windows en a créé de nouveaux. Les fichiers supprimés sont irrécupérables.
+Listede ara => Rechercher dans la liste

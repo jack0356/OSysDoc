@@ -653,3 +653,4 @@ OSysDoc açılamadı: {0} => Не удалось запустить OSysDoc: {0}
 Beklenmedik bir hata oldu: {0} => Произошла непредвиденная ошибка: {0}
 Eski güncelleme dosyaları => Старые файлы обновлений
 {0} MB. Güncelleme onarımının kenara ayırdığı dosyalar; Windows yenilerini oluşturdu. Silinen geri gelmez. => {0} МБ. Файлы, отложенные при исправлении обновлений; Windows уже создала новые. Удалённое нельзя восстановить.
+Listede ara => Поиск в списке

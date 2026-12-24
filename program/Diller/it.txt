@@ -653,3 +653,4 @@ OSysDoc açılamadı: {0} => Impossibile avviare OSysDoc: {0}
 Beklenmedik bir hata oldu: {0} => Si è verificato un errore imprevisto: {0}
 Eski güncelleme dosyaları => Vecchi file di aggiornamento
 {0} MB. Güncelleme onarımının kenara ayırdığı dosyalar; Windows yenilerini oluşturdu. Silinen geri gelmez. => {0} MB. File messi da parte dalla riparazione degli aggiornamenti; Windows ne ha creati di nuovi. I file eliminati non si possono recuperare.
+Listede ara => Cerca nell'elenco

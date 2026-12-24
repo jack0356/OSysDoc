@@ -79,6 +79,11 @@ try {
 Yaz "`r`n== Onarimlar"
 # Servis denemelerinden once: DISM, TrustedInstaller servisine muhtac.
 YalnizKomut 'DISM + SFC' Dism $DismKomutu 30
+# Gercek bozulma. Birincide yalniz System32'deki dosya bozulur (SFC depodan duzeltir), ikincide depodaki asli da (DISM internetten indirir).
+function SahipOl([string]$f) { & takeown.exe /f $f | Out-Null; & icacls.exe $f /grant '*S-1-5-32-544:F' | Out-Null }
+$sfcDosya = "$env:windir\System32\cipher.exe"; $sfcOzet = (Get-FileHash $sfcDosya).Hash; $depoDosya = "$env:windir\System32\clip.exe"; $depoOzet = (Get-FileHash $depoDosya).Hash
+Dene 'Bozuk sistem dosyasi (SFC)' DerinSfc '.' { SahipOl $sfcDosya; Remove-Item -LiteralPath $sfcDosya -Force; Set-Content -LiteralPath $sfcDosya 'bozuk' } { (Get-FileHash $sfcDosya).Hash -eq $sfcOzet } $null 40
+Dene 'Bozuk bilesen deposu (DISM)' DerinDism '.' { SahipOl $depoDosya; $d = [IO.File]::Open($depoDosya, 'Open', 'Write'); $d.Position = 5000; $d.Write((New-Object byte[] 4000), 0, 4000); $d.Close() } { (Get-FileHash $depoDosya).Hash -eq $depoOzet } $null 40
 # ---- KAYIT DEFTERI
 $wl = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
 Dene 'Winlogon Shell' RegAcilis 'Shell' { RegYaz $wl Shell 'C:\kotu.exe' String } { (Deger $wl Shell) -eq 'explorer.exe' }
@@ -94,6 +99,13 @@ $ifeo = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution
 Dene 'sethc yonlendirmesi' RegKisit 'sethc' { RegYaz "$ifeo\sethc.exe" Debugger 'C:\Windows\System32\cmd.exe' String } $null { Remove-ItemProperty "$ifeo\sethc.exe" Debugger -ErrorAction SilentlyContinue }
 Dene 'cmd yonlendirmesi' RegKisit 'cmd\.exe' { RegYaz "$ifeo\cmd.exe" Debugger 'C:\kotu.exe' String } $null { Remove-ItemProperty "$ifeo\cmd.exe" Debugger -ErrorAction SilentlyContinue }
 Dene 'Kirik baslangic kaydi' RegBaslangic "Deneme O'Brien" { foreach ($k in 'HKCU:\Software', 'HKLM:\SOFTWARE') { RegYaz "$k\Microsoft\Windows\CurrentVersion\Run" "Deneme O'Brien" '"C:\Program Files\Yok\yok.exe" /s' String } } { @(Get-ChildItem "$KayitKlasoru\yedek-*.reg").Count -ge 2 }
+# Kivrik kesme isareti komutu bolmemeli; adin devami calisirsa C:\sizdi.txt olusur.
+$kivrik = "Deneme$([char]0x2019); Set-Content C:\sizdi.txt 1 #"
+Dene 'Adinda kivrik tirnak olan baslangic kaydi' RegBaslangic '^Başlangıç: Deneme.; Set' { RegYaz 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' $kivrik '"C:\Program Files\Yok\yok.exe"' String } { !(Test-Path C:\sizdi.txt) }
+try {
+    $n = Calistir Sebep "Get-Item C:\boyle-dosya-yok -ErrorAction Stop"; $o = OnarimSonucu Sebep 'x' 'x' $script:kayit $true $true
+    Yaz ("{0,-11} Yarida duran komutun sebebi | {1} | {2}" -f $(if ($o.Sebep -like '*boyle-dosya-yok*') { 'GECTI' } else { 'KALDI' }), $n, $o.Sebep)
+} catch { Yaz "KALDI       Yarida duran komutun sebebi | $_" }
 $ortam = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment'; $yolAnahtari = Get-Item $ortam; $eskiYol = $yolAnahtari.GetValue('Path', '', 'DoNotExpandEnvironmentNames'); $eskiOrtam = $env:Path
 Dene 'PATH icinde System32 yok' RegPath '.' { RegYaz $ortam Path 'C:\Araclar;%SystemRoot%\System32\Wbem' ExpandString; $env:Path = 'C:\Araclar;C:\Windows\System32\Wbem' } { (Get-Item $ortam).GetValueKind('Path') -eq 'ExpandString' -and (Deger $ortam Path) -like '*C:\Araclar*' } { RegYaz $ortam Path $eskiYol ExpandString; $env:Path = $eskiOrtam }
 
@@ -258,6 +270,9 @@ if ($u) { YalnizKomut "Uygulama yeniden kaydi: $($u.Name)" Appx "Get-AppxPackage
 Dene 'Basarisiz guncelleme' WuHata '.' {
     New-WinEvent -ProviderName Microsoft-Windows-WindowsUpdateClient -Id 20 -Version 1 -Payload @([int]-2145124329, 'Deneme guncellemesi', [guid]::NewGuid(), [uint32]1, [guid]::NewGuid()) -WarningAction SilentlyContinue
     $null = New-Item -ItemType Directory -Force "$env:windir\SoftwareDistribution"; Start-Sleep 2 } { @(Get-ChildItem $env:windir -Directory -Filter 'SoftwareDistribution.eski-*').Count -ge 1 }
+Dene 'Guncelleme onariminin biraktigi klasor' Cop 'Eski güncelleme' {
+    $k = "$env:windir\SoftwareDistribution.eski-20260101000000"; $null = New-Item -ItemType Directory -Force "$k\Download"; $d = [IO.File]::Create("$k\Download\a.bin"); $d.SetLength(80MB); $d.Close()
+    foreach ($x in "$k\Download\a.bin", "$k\Download") { $g = Get-Item -LiteralPath $x; $g.CreationTime = $g.LastWriteTime = (Get-Date).AddDays(-400) } } { !(Test-Path "$env:windir\SoftwareDistribution.eski-20260101000000\Download") -and (Test-Path "$env:windir\SoftwareDistribution") }
 $vekil = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
 Dene 'Olu proxy' Proxy '.' { RegYaz $vekil ProxyServer '127.0.0.1:9' String; RegYaz $vekil ProxyEnable 1 } $null { RegYaz $vekil ProxyEnable 0 }
 Dene 'Guvenlik duvari kapali' Duvar '.' { Set-NetFirewallProfile -All -Enabled False }
