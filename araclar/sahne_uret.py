@@ -145,6 +145,59 @@ for y in (-1.6,1,3.6): s.cizgi([(2,y),(5,y)],TENK,.9)
 s.kapa(); takip(s,'El',K)
 for i,(x,y,t) in enumerate(((104,40,.9),(84,42,1.5),(106,58,2.3))): yildiz(s,f'Y{i}',x,y,5.5,[t,t+2.2,t+4.2])
 
+# ---- TESHIS: 1 buyutecle arar, 2 rontgende gorur, 3 raporu tamamlar. Aranan sey bilgisayardaki bocek.
+def bocek(s,ad,x,y,o=1):   # merkezi (x,y); bacaklari kipirdar
+    s.ac(ad,mer=(x,y)); s+=f'<Canvas><Canvas.RenderTransform><TransformGroup><ScaleTransform ScaleX="{o}" ScaleY="{o}"/><TranslateTransform X="{x}" Y="{y}"/></TransformGroup></Canvas.RenderTransform>'
+    s.ac(ad+'Bc',mer=(0,0))
+    for i in (-3.4,0,3.4): s.cizgi([(i*1.35,-7),(i,0),(i*1.35,7)],'#5E1715',1.3)
+    s.kapa(); s.an(ad+'BcOlc','ScaleX',[(0,1),(.15,.72),(.3,1)],.3)
+    s.cizgi([(6,-1),(10,-4)],'#5E1715',1.1); s.cizgi([(6,1),(10,4)],'#5E1715',1.1); s.daire(6,0,2.8,'#33383D'); s.daire(0,0,6,'#E0453F',ry=4.7); s.cizgi([(-5.6,0),(4,0)],'#5E1715',1.1)
+    for a,c in ((-2.6,-2.3),(1.4,-2.3),(-2.6,2.3),(1.4,2.3)): s.daire(a,c,1,'#5E1715')
+    s.kapa(); s.kapa()
+def buyutec(s):   # el (0,0) noktasinda, camin merkezi (27,-17)
+    s.cizgi([(-3,2),(16,-10)],'#23272B',6.4); s.cizgi([(-3,2),(16,-10)],TUN,4.2); s.daire(27,-17,14,'#23272B'); s.daire(27,-17,12.8,CEL); s.daire(27,-17,10.4,'#BFF6FF','Opacity="0.34"'); s.yol('M20,-19 A8,8 0 0 1 27,-25',ek='Stroke="#E8FFFFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"')
+def ekran(s):   # yuzsuz ekran: duz yazi satirlari
+    s.kutu(112,102,80,6,CELK,2); s.cizgi([(122,108),(122,136)],CELK,4.5); s.cizgi([(182,108),(182,136)],CELK,4.5); s.kutu(146,90,12,10,CEL); s.kutu(136,98,32,4.5,CEL,2); s.kutu(113,38,78,54,CEL,5); s.kutu(117,42,70,46,'#0F3A41',2.5)
+    for y,e in ((49,40),(56,54),(63,34),(70,48),(77,58),(83,28)): s.cizgi([(122,y),(122+e,y)],'#1F6B73',2)
+
+s=Sahne('STeshis1',8); zemin(s); ekran(s)
+bocek(s,'Bo',150,66,.8); s.an('BoKay','X',[(0,24),(1.8,24),(2.5,-20),(4.3,-20),(5,20),(8,24)]); s.an('BoKay','Y',[(0,10),(1.8,10),(2.5,12),(4.3,12),(5,-14),(6.6,-14),(7.4,10),(8,10)]); s.an('BoDon','Angle',[(0,180),(2.6,180),(2.8,0),(4.3,0),(4.6,-38),(5.2,0),(6.6,60),(7.4,180),(8,180)])
+doktor(s,[(0,2),(1.4,-3),(2.6,6),(3.8,5),(5,-4),(6.4,3),(8,2)],[(0,1),(2.9,1),(3,.1),(3.1,1),(5.6,1),(5.7,.1),(5.8,1),(8,1)]); boru(s)
+K=yumusak([(0,(96,92)),(1.6,(107,74)),(2.6,(107,74)),(3.8,(98,93)),(4.6,(98,93)),(5.6,(109,84)),(6.6,(109,84)),(8,(96,92))])
+kol(s,'Kl',OM,K,**KOLR); s.ac('El'); buyutec(s); el(s,TEN,TENK); s.kapa(); takip(s,'El',K)
+for i,(x,y,t) in enumerate(((80,24,1),(92,16,3.2),(82,20,5.4))):
+    ad=f'So{i}'; s.ac(ad,mer=(x,y)); s.yol(f'M{x-3.6},{y-3} Q{x-3},{y-8} {x+.6},{y-7.6} Q{x+4.6},{y-6.6} {x+3.6},{y-2.8} Q{x+2.6},{y-.8} {x},{y+.6} L{x},{y+2.6}',ek=f'Stroke="{TUN}" StrokeThickness="2.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"'); s.daire(x,y+6.6,1.6,TUN); s.kapa()
+    gorun(s,ad,[(0,0),(t,0),(t+.2,1),(t+1.2,1),(t+1.6,0),(8,0)]); s.an(ad+'Kay','Y',[(0,4),(t,4),(t+1.6,-5),(8,-5)])
+
+s=Sahne('STeshis2',8); zemin(s)
+s.cizgi([(152,96),(152,132)],CELK,5); s.cizgi([(136,136),(168,136)],CELK,5); s.kutu(108,26,88,72,CELK,5); s.kutu(112,30,80,64,'#0B2A33',3)
+for x,y,e,b in ((118,36,22,16),(146,36,16,10),(168,36,18,26),(118,60,14,26),(166,70,20,18)): s.kutu(x,y,e,b,'#1D5966',2); s.kutu(x+2.5,y+2.5,e-5,b-5,'#2F8496',1)
+s.yol('M140,44 H146 M129,52 V60 M132,72 H142 M162,41 H168 M177,62 V70 M150,86 V90 H132 V86',ek='Stroke="#2F8496" StrokeThickness="1.6"')
+bocek(s,'Bo',149,68,1.15); gorun(s,'Bo',[(0,0),(1.95,0),(2.25,1),(7.6,1),(8,0)])
+s.ac('Isn'); s.kutu(112,30,80,3,'#7FF3FF',1); s.kutu(112,22,80,8,'#7FF3FF',0,'Opacity="0.16"'); s.kapa(); s.an('IsnKay','Y',[(0,0),(3.2,61),(8,61)],yum=False); gorun(s,'Isn',[(0,0),(.1,1),(3.1,1),(3.3,0),(8,0)])
+s.ac('Hed',mer=(149,68)); s.yol('M136,61 V55 H142 M156,55 H162 V61 M162,75 V81 H156 M142,81 H136 V75',ek=f'Stroke="{TUN}" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"'); s.kapa()
+gorun(s,'Hed',[(0,0),(3.5,0),(3.8,1),(7.6,1),(8,0)])
+for o in ('ScaleX','ScaleY'): s.an('HedOlc',o,[(0,1.7),(3.5,1.7),(4.1,1),(4.7,1.1),(5.3,1),(5.9,1.1),(6.5,1),(8,1)])
+doktor(s,[(0,-2),(1.6,2),(3.2,6),(4,-5),(5,3),(6.4,3),(8,-2)],[(0,1),(3.6,1),(3.7,.1),(3.8,1),(6,1),(6.1,.1),(6.2,1),(8,1)]); boru(s)
+K=yumusak([(0,(84,92)),(3.3,(84,92)),(4.1,(100,76)),(4.7,(98,77)),(5.3,(100,76)),(5.9,(98,77)),(6.8,(100,76)),(7.7,(84,92)),(8,(84,92))])
+kol(s,'Kl',OM,K,**KOLR); s.ac('El'); s.cizgi([(-4,1),(33,-8)],'#23272B',3.2); s.cizgi([(-4,1),(33,-8)],BEY,1.8); s.daire(33,-8,2,KIR); el(s,TEN,TENK); s.kapa(); takip(s,'El',K)
+s.ac('Unl',mer=(84,18)); s.cizgi([(84,8),(84,18)],KIR,4); s.daire(84,25,2.4,KIR); s.kapa()
+for o in ('ScaleX','ScaleY'): s.an('UnlOlc',o,[(0,0),(3.7,0),(3.95,1.3),(4.15,1),(6.6,1),(6.9,0),(8,0)])
+
+s=Sahne('STeshis3',8); zemin(s)
+s.cizgi([(152,112),(152,132)],CELK,5); s.cizgi([(136,136),(168,136)],CELK,5); s.kutu(118,22,68,92,'#7A5533',4); s.kutu(123,30,58,79,BEY,2); s.kutu(141,17,22,9,CEL,2.5); s.daire(152,19,2.4,CELK)
+for i,(y,e) in enumerate(((42,26),(56,22),(70,28))):
+    s.kutu(128,y-4,8,8,'#C9D0D5',1.5); s.cizgi([(142,y),(142+e,y)],'#AEB7BE',2.6); ad=f'Tk{i}'; t=.9+i*1.1
+    s+=f'<Polyline x:Name="{ad}" Points="129,{y} 131.5,{y+3} 137.5,{y-5}" Stroke="#3F9A4A" StrokeThickness="2.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" StrokeDashArray="6 20" StrokeDashOffset="6"/>'; s.an(ad,'StrokeDashOffset',[(0,6),(t,6),(t+.35,0),(8,0)],yum=False); gorun(s,ad,[(0,0),(t,0),(t+.05,1),(7.7,1),(8,0)])
+s.kutu(127,80,50,24,'#F6DCD8',3); bocek(s,'Bo',143,92,1.1); s.ac('Dai',mer=(143,92)); s.yol('M143,80.5 A14,11.5 0 1 1 142.9,80.5 Z',ek=f'Stroke="{KIR}" StrokeThickness="2.4"'); s.kapa(); s.cizgi([(162,88),(172,88)],'#D9A29C',2.4); s.cizgi([(162,95),(170,95)],'#D9A29C',2.4)
+for o in ('ScaleX','ScaleY'): s.an('DaiOlc',o,[(0,0),(4.4,0),(4.75,1.2),(5,1),(7.6,1),(7.9,0),(8,0)])
+doktor(s,[(0,2),(.9,-3),(2,0),(3.2,4),(4.6,7),(5.4,-8),(6.8,-6),(8,2)],[(0,1),(2.4,1),(2.5,.1),(2.6,1),(5.2,1),(5.3,.1),(5.4,1),(8,1)]); boru(s)
+K=yumusak([(0,(88,88)),(.8,(104,54)),(1.2,(107,52)),(1.9,(104,63)),(2.3,(107,60)),(3,(104,75)),(3.4,(107,72)),(4.3,(106,88)),(4.8,(108,84)),(5.6,(94,56)),(7,(94,56)),(8,(88,88))])
+kol(s,'Kl',OM,K,**KOLR); s.ac('El'); s.cizgi([(-4,3),(16,-6)],'#23272B',4.4); s.cizgi([(-4,3),(13,-4.6)],TUR,2.8); el(s,TEN,TENK); s.kapa(); takip(s,'El',K)
+s+=hale(88,18,20,isik(255,214,102,190),'AmpH'); s.ac('Amp',mer=(88,18)); s.yol('M88,8 A8.5,8.5 0 0 1 92.5,23 V26 H83.5 V23 A8.5,8.5 0 0 1 88,8 Z','#FFD166','Stroke="#C99A2E" StrokeThickness="1.2"'); s.kutu(84,26.5,8,4,CEL,1); s.kapa()
+gorun(s,'AmpH',[(0,0),(5.3,0),(5.6,1),(6,.55),(6.4,1),(7.5,1),(7.8,0),(8,0)])
+for o in ('ScaleX','ScaleY'): s.an('AmpOlc',o,[(0,0),(5.2,0),(5.5,1.25),(5.7,1),(7.5,1),(7.8,0),(8,0)])
+
 # ---- BAKIM: kaynakci. 6,2 sn kaynak yapar, sonra maskesini kaldirip bakar.
 b=Sahne('SBakim1',9); zemin(b)
 b.kutu(6,104,30,30,KIR,4); b.kutu(6,104,30,8,'#9E2E2C',4); b.daire(14,121,4.5,BEY); b.cizgi([(14,121),(16.5,118.5)],KOY,1.4); b.kutu(23,117,8,3,TUN,1.5); b.kutu(23,123,8,3,TUR,1.5); b.daire(12,136,3.4,KOY); b.daire(30,136,3.4,KOY)

@@ -219,6 +219,14 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
         <Button x:Name="Haftalik" DockPanel.Dock="Left" Uid="&#xE787;" Background="#56677A" Margin="8,0,0,0" ToolTip="Haftada bir kısa tarama yapar, yalnız yeni bir sorun varsa haber verir."/>
         <TextBlock x:Name="SecimYazi" VerticalAlignment="Center" HorizontalAlignment="Right" Foreground="#B9BEC4" Margin="0,0,14,0" Text="Onarmak istediklerinin kutusunu işaretle."/>
       </DockPanel>
+      <Grid><Grid.RowDefinitions><RowDefinition/><RowDefinition x:Name="KonsolSatiri" Height="0"/></Grid.RowDefinitions>
+      <Border x:Name="KonsolPaneli" Grid.Row="1" Background="#232528" CornerRadius="8" Padding="8,6,8,8" Margin="0,8,0,0"><DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="6,0,0,6">
+          <Button x:Name="KonsolDurdur" DockPanel.Dock="Right" Uid="&#xE71A;" Background="#7A4540" Content="Durdur" Padding="10,4" FontSize="12" ToolTip="Onarımı yarıda keser; sıradakiler de çalışmaz."/>
+          <TextBlock x:Name="KonsolBaslik" FontWeight="SemiBold" Foreground="#A9C1DC" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+        <Border x:Name="KonsolYeri" Background="#012456"/>
+      </DockPanel></Border>
       <ListView x:Name="Liste" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" Foreground="#E8E8E8">
         <ListView.RenderTransform><TranslateTransform/></ListView.RenderTransform>
         <ListView.Template><ControlTemplate TargetType="ListView"><Border Background="#323539" CornerRadius="8" Padding="6,2,4,6"><ScrollViewer Style="{DynamicResource {x:Static GridView.GridViewScrollViewerStyleKey}}"><ItemsPresenter/></ScrollViewer></Border></ControlTemplate></ListView.Template>
@@ -254,6 +262,7 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
         </DataTemplate></GridViewColumn.CellTemplate></GridViewColumn>
       </GridView></ListView.View>
       </ListView>
+      </Grid>
     </DockPanel>
   </Grid>
   <Grid x:Name="Karsilama">
@@ -292,7 +301,7 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
 </Window>
 "@
 $w = [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader $xaml))
-foreach ($n in 'Filtreler','HizliTara','DerinTara','TumunuOnar','Kayitlar','DilDugme','Baslik','Durum','Nabiz','Benek','Logo','SeciliOnar','SecimYazi','ListeTara','HepsiniSec','Govde','Karsilama','KFon','Sahne','Nefes','Halka','Cember','Mercek','KYazi','KBaslik','KAlt','KLogo','Duman','Liste','Serit','MenuAlani','SahneYeri','SorunBildir','Haftalik','Cam1','Cam2','Ara','AraYeri','AraIpucu') { Set-Variable $n $w.FindName($n) }
+foreach ($n in 'Filtreler','HizliTara','DerinTara','TumunuOnar','Kayitlar','DilDugme','Baslik','Durum','Nabiz','Benek','Logo','SeciliOnar','SecimYazi','ListeTara','HepsiniSec','Govde','Karsilama','KFon','Sahne','Nefes','Halka','Cember','Mercek','KYazi','KBaslik','KAlt','KLogo','Duman','Liste','Serit','MenuAlani','SahneYeri','SorunBildir','Haftalik','Cam1','Cam2','Ara','AraYeri','AraIpucu','KonsolSatiri','KonsolPaneli','KonsolYeri','KonsolBaslik','KonsolDurdur') { Set-Variable $n $w.FindName($n) }
 
 $satirlar = New-Object 'Collections.ObjectModel.ObservableCollection[object]'
 $gorunum = [Windows.Data.CollectionViewSource]::GetDefaultView($satirlar)
@@ -620,7 +629,6 @@ function TaramaYazisi {
 function TumTarama([bool]$Derin) {
     TaramaBaslat @($Kontroller | Where-Object { !$_.Istek -and !$_.Sorulunca -and ($Derin -or !$_.Derin) } | ForEach-Object Id) { TaramaYazisi }
 }
-# Komutu gorunur bir pencerede calistirir. Calisan dosya Kayitlar klasorunde kalir.
 # Havuz kosarken yeniden baslatma, ag veya servis onarimi o aksamki kosuyu bozabilir.
 function HavuzEngeli {
     if (!(HavuzKosuyorMu)) { return $false }
@@ -642,6 +650,35 @@ function HavuzuIzle {
         RaporYaz
     }
 }
+# Onarim penceresi gizli acilir, sonra listenin alt yarisina yerlestirilir. Gercek konsol oldugu icin soru soran ve ilerleme gosteren komutlar da calisir.
+$script:konsol = [IntPtr]::Zero; $script:konsolOlcusu = ''
+function KonsolYerlestir {
+    if ($script:konsol -eq [IntPtr]::Zero) {
+        $h = [IntPtr]::Zero; $no = 0
+        while (($h = $dwm::FindWindowExW([IntPtr]::Zero, $h, 'ConsoleWindowClass', [IntPtr]::Zero)) -ne [IntPtr]::Zero) { [void]$dwm::GetWindowThreadProcessId($h, [ref]$no); if ($no -eq $script:onarim.Surec.Id) { break } }
+        if ($h -eq [IntPtr]::Zero) { return }
+        $script:konsol = $h; $script:konsolStili = $dwm::GetWindowLongW($h, -16); $script:konsolOlcusu = ''
+        # Cerceve kalkar, cocuk pencere olur.
+        [void]$dwm::SetWindowLongW($h, -16, ($script:konsolStili -band 0x7F30FFFF) -bor 0x40000000)
+        if ($dwm::SetParent($h, (New-Object Windows.Interop.WindowInteropHelper $w).Handle) -eq [IntPtr]::Zero) { KonsolBirak; return }
+        $KonsolBaslik.Text = Cevir "$(if ($script:onarim.Satir.Arac) { $script:onarim.Satir.Eylem } else { 'Onarılıyor' }): $($script:onarim.Satir.Ad)"; $KonsolDurdur.IsEnabled = $true
+        if (!$KonsolSatiri.Height.IsStar) { $KonsolSatiri.Height = '*'; Canlandir $KonsolPaneli ([Windows.UIElement]::OpacityProperty) 1 250 0; $w.UpdateLayout() }
+        $Liste.ScrollIntoView($script:onarim.Satir)
+        if ($w.IsActive) { [void]$dwm::SetFocus($h) }
+    }
+    if ($script:konsol -eq [IntPtr]-1) { return }
+    $o = [Windows.PresentationSource]::FromVisual($w).CompositionTarget.TransformToDevice; $a = $KonsolYeri.TransformToAncestor($w).Transform([Windows.Point]::new(0, 0))
+    $y = [int[]]@(($a.X * $o.M11), ($a.Y * $o.M22), ($KonsolYeri.ActualWidth * $o.M11), ($KonsolYeri.ActualHeight * $o.M22))
+    if ("$y" -ne $script:konsolOlcusu) { $script:konsolOlcusu = "$y"; [void]$dwm::SetWindowPos($script:konsol, [IntPtr]::Zero, $y[0], $y[1], $y[2], $y[3], 0x74) }
+}
+# Konsolu yeniden ayri pencere yapar: program kapanirken suren onarim gorunur kalsin.
+function KonsolBirak {
+    if ($script:konsol -in [IntPtr]::Zero, [IntPtr]-1) { return }
+    [void]$dwm::SetParent($script:konsol, [IntPtr]::Zero); [void]$dwm::SetWindowLongW($script:konsol, -16, $script:konsolStili)
+    [void]$dwm::SetWindowPos($script:konsol, [IntPtr]::Zero, 80, 80, 1000, 520, 0x74); $script:konsol = [IntPtr]-1
+}
+$KonsolDurdur.Add_Click({ if ($script:onarim -and $script:konsol -ne [IntPtr]::Zero) { [void]$dwm::PostMessageW($script:konsol, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) } })
+# Komutu gorunur bir pencerede calistirir. Calisan dosya Kayitlar klasorunde kalir.
 function OnarimBaslat($s) {
     if (HavuzEngeli) { return }
     $nokta = ''
@@ -668,7 +705,7 @@ exit 0
 "@
     [IO.File]::WriteAllText($betik, $icerik, (New-Object Text.UTF8Encoding $true))
     $arg = "-NoProfile -ExecutionPolicy Bypass -File `"$betik`""
-    try { $surec = Start-Process powershell.exe -PassThru -ArgumentList $arg }
+    try { $surec = Start-Process powershell.exe -WindowStyle Hidden -PassThru -ArgumentList $arg }
     # .exe iliskisi bozukken Windows kabugu program acamaz; cmd kabuga sormadan acar.
     catch { $surec = Start-Process cmd.exe -NoNewWindow -PassThru -ArgumentList "/c start `"OSysDoc`" /wait powershell.exe $arg" }
     $null = $surec.Handle   # tutulmazsa ExitCode okunamaz
@@ -702,7 +739,7 @@ function SonuclariGoster {
     [void]$w.Dispatcher.BeginInvoke([Action]{ [void](Sor $script:sonucBasligi 'Onarımdan sonra her biri yeniden tarandı.' $script:sonucMetni 'Tamam' -Tek) })
 }
 function OnarimBitti {
-    $s = $script:onarim.Satir; $kod = $script:onarim.Surec.ExitCode; $script:sonKayit = OnarimKaydi $script:onarim.Kayit; $script:onarim = $null
+    $s = $script:onarim.Satir; $kod = $script:onarim.Surec.ExitCode; $script:sonKayit = OnarimKaydi $script:onarim.Kayit; $script:onarim = $null; $script:konsol = [IntPtr]::Zero; $KonsolDurdur.IsEnabled = $false
     if ($s.Komut -like 'shutdown*') { $script:sira.Clear() }
     # Kayit varken 1: pencere kapatilmadi, komut hatayla durdu. Yeniden taranir ve sebebi yazilir.
     $script:sonDurdu = $kod -eq 1 -and $script:sonKayit
@@ -889,7 +926,7 @@ $isaretle = [Windows.RoutedEventHandler]{
 foreach ($o in [Windows.Controls.Primitives.ToggleButton]::CheckedEvent, [Windows.Controls.Primitives.ToggleButton]::UncheckedEvent) { $Liste.AddHandler($o, $isaretle) }
 
 # Sol alttaki bos alanda acik grubun uc bolumluk hikayesi sirayla oynar. Yer dar ise gizlenir, pencere arkadayken durur.
-$SahneAdlari = 'SSaglik', 'SSaglik', 'SBakim', 'SSistem'; $script:oynayan = ''; $script:bolum = 1; $sahneler = @{}
+$SahneAdlari = 'SSaglik', 'STeshis', 'SBakim', 'SSistem'; $script:oynayan = ''; $script:bolum = 1; $sahneler = @{}
 function SahneAl {
     $ad = "$($script:oynayan)$($script:bolum)"
     if (!$sahneler[$ad]) {
@@ -922,6 +959,7 @@ $w.Add_Activated({ SahneOynat $true }); $w.Add_Deactivated({ SahneOynat $false }
 $saat = New-Object Windows.Threading.DispatcherTimer
 $saat.Interval = [TimeSpan]::FromMilliseconds(150)
 $saat.Add_Tick({
+    if ($KonsolSatiri.Height.IsStar -and !$script:onarim -and !$script:sira.Count) { $KonsolSatiri.Height = '0' }
     if ($script:asama -eq 'aciliyor') {
         $oran = $script:acilis.ElapsedMilliseconds / $AcilisSuresi
         if (!$Animasyon -or $oran -ge 1) { Patlat } else { HalkaDoldur ([int]($oran * 118)); $KAlt.Text = Cevir ($script:tarama[0].Ad) }
@@ -943,7 +981,7 @@ $saat.Add_Tick({
         }
         if ($degisti) { Guncelle; NabizCiz }
     }
-    elseif ($script:onarim) { if ($script:onarim.Surec.HasExited) { OnarimBitti } }
+    elseif ($script:onarim) { if ($script:onarim.Surec.HasExited) { OnarimBitti } else { KonsolYerlestir } }
     elseif ($script:sira.Count) { SiradakiniBaslat }
     elseif ($satirlar.Count -and (Get-Date) -ge $script:sonrakiBakis) { HavuzuIzle }
 })
@@ -956,11 +994,17 @@ $Logo.Source = ResimYukle 'logo.png'; $KLogo.Source = ResimYukle 'logo-ana.png';
 # Baslik cubugu pencereyle ayni koyu gri olur (Windows 11).
 $tur = [AppDomain]::CurrentDomain.DefineDynamicAssembly((New-Object Reflection.AssemblyName 'OSysDwm'), 'Run').DefineDynamicModule('OSysDwm').DefineType('OSysDwm', 'Public, Class')
 $tur.DefinePInvokeMethod('DwmSetWindowAttribute', 'dwmapi.dll', 'Public, Static, PinvokeImpl', 'Standard', [int], [Type[]]@([IntPtr], [int], [int].MakeByRefType(), [int]), 'Winapi', 'Auto').SetImplementationFlags('PreserveSig')
+# Onarim penceresini programin icine yerlestirmek icin (KonsolYerlestir).
+foreach ($f in @('FindWindowExW', [IntPtr], @([IntPtr], [IntPtr], [string], [IntPtr])), @('GetWindowThreadProcessId', [int], @([IntPtr], [int].MakeByRefType())), @('SetParent', [IntPtr], @([IntPtr], [IntPtr])),
+    @('GetWindowLongW', [int], @([IntPtr], [int])), @('SetWindowLongW', [int], @([IntPtr], [int], [int])), @('SetFocus', [IntPtr], @(, [IntPtr])), @('PostMessageW', [bool], @([IntPtr], [int], [IntPtr], [IntPtr])),
+    @('SetWindowPos', [bool], @([IntPtr], [IntPtr], [int], [int], [int], [int], [int]))) {
+    $tur.DefinePInvokeMethod($f[0], 'user32.dll', 'Public, Static, PinvokeImpl', 'Standard', $f[1], [Type[]]$f[2], 'Winapi', 'Unicode').SetImplementationFlags('PreserveSig')
+}
 $dwm = $tur.CreateType()
 $w.Add_SourceInitialized({
     $h = (New-Object Windows.Interop.WindowInteropHelper $w).Handle
     $v = 1; [void]$dwm::DwmSetWindowAttribute($h, 20, [ref]$v, 4); $v = 0x282523; [void]$dwm::DwmSetWindowAttribute($h, 35, [ref]$v, 4)
 })
-$w.Add_Closing({ param($p, $e) if ($script:onarim -and !(Sor 'Onarım sürüyor' 'Program kapanırsa süren onarım devam eder, sırada bekleyenler çalışmaz.' '' 'Yine de kapat')) { $e.Cancel = $true } })
+$w.Add_Closing({ param($p, $e) if ($script:onarim -and !(Sor 'Onarım sürüyor' 'Program kapanırsa süren onarım devam eder, sırada bekleyenler çalışmaz.' '' 'Yine de kapat')) { $e.Cancel = $true } else { KonsolBirak } })
 [void]$w.ShowDialog()
 $saat.Stop()
