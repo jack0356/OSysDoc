@@ -1000,7 +1000,10 @@ foreach ($f in @('FindWindowExW', [IntPtr], @([IntPtr], [IntPtr], [string], [Int
     @('SetWindowPos', [bool], @([IntPtr], [IntPtr], [int], [int], [int], [int], [int]))) {
     $tur.DefinePInvokeMethod($f[0], 'user32.dll', 'Public, Static, PinvokeImpl', 'Standard', $f[1], [Type[]]$f[2], 'Winapi', 'Unicode').SetImplementationFlags('PreserveSig')
 }
+# Gorev cubugunda PowerShell degil OSysDoc simgesi cikar; pencere acilmadan once cagrilmali.
+$tur.DefinePInvokeMethod('SetCurrentProcessExplicitAppUserModelID', 'shell32.dll', 'Public, Static, PinvokeImpl', 'Standard', [int], [Type[]]@([string]), 'Winapi', 'Unicode').SetImplementationFlags('PreserveSig')
 $dwm = $tur.CreateType()
+[void]$dwm::SetCurrentProcessExplicitAppUserModelID('OSysDoc.OSysDoc')
 $w.Add_SourceInitialized({
     $h = (New-Object Windows.Interop.WindowInteropHelper $w).Handle
     $v = 1; [void]$dwm::DwmSetWindowAttribute($h, 20, [ref]$v, 4); $v = 0x282523; [void]$dwm::DwmSetWindowAttribute($h, 35, [ref]$v, 4)
