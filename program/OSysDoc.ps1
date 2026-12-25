@@ -169,6 +169,7 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
           $(MenuOgesi 'Güncellemeler' E896 '#41748F' '#3C97C8')
           $(MenuOgesi 'Temizlik' EA99 '#66598A' '#8069C2')
           $(MenuOgesi 'Disk' EDA2 '#4F7480' '#3F9DB4')
+          $(MenuOgesi 'Bellek' EEA0 '#4F7A66' '#3FA67E')
         </StackPanel></StackPanel>
         $(GrupBasligi 'Sistem' E770)
         <StackPanel Visibility="Collapsed" ClipToBounds="True" Margin="-8,0,-8,4"><StackPanel Margin="8,4,8,6">
@@ -364,7 +365,7 @@ function Sutunlar {
     $k = $Liste.View.Columns; $bos = [Math]::Max(100, $Liste.ActualWidth - 34 - 44 - 96 - 136); $o = if ($AracMenusu[$script:secim] -and !(SikayetAcik)) { .34, .66, 0 } else { .24, .43, .33 }
     $k[0].Width = 44; $k[1].Width = 96; $k[2].Width = $bos * $o[0]; $k[3].Width = $bos * $o[1]; $k[4].Width = $bos * $o[2]; $k[5].Width = 136
 }
-$AracMenusu = @{ 'Programlar' = 'Programlar*'; 'Başlangıç' = 'Başlangıç'; 'Gizlilik' = 'Gizlilik'; 'Geri Al' = 'Geri Al'; 'Disk' = 'Disk:*'; 'Güncellemeler' = 'Güncellemeler*'; 'Donanım' = 'Donanım'; 'Güvenlik Duvarı' = 'Güvenlik Duvarı*'; 'Ne Sorunun Var?' = 'Ne Sorunun Var?'; 'Ne Değişti?' = 'Ne Değişti?' }
+$AracMenusu = @{ 'Programlar' = 'Programlar*'; 'Başlangıç' = 'Başlangıç'; 'Gizlilik' = 'Gizlilik'; 'Geri Al' = 'Geri Al'; 'Disk' = 'Disk:*'; 'Bellek' = 'Bellek'; 'Güncellemeler' = 'Güncellemeler*'; 'Donanım' = 'Donanım'; 'Güvenlik Duvarı' = 'Güvenlik Duvarı*'; 'Ne Sorunun Var?' = 'Ne Sorunun Var?'; 'Ne Değişti?' = 'Ne Değişti?' }
 # Secilen sikayet varken menude sikayet listesi yerine o kontrollerin sonuclari gorunur.
 $script:sikayet = $null
 function SikayetAcik { $script:secim -eq 'Ne Sorunun Var?' -and $script:sikayet }
@@ -432,7 +433,7 @@ function Guncelle {
     if ($satirlar.Count) {
         $s = @{}; foreach ($x in $satirlar) { if ($x.Arac) { $s[$x.Kategori.Split(':')[0]]++ } elseif ($x.Gizli) { $s['Görmezden gelinen']++ } else { $s[$x.Derece]++; $s['Tümü']++; if ($x.Derece -ne 'İyi') { $s['Sorunlular']++ }; if ($x.Tur -eq 'Kilitli') { $s['Kilitli']++ }; if ($x.Kategori -like 'Sürücü*') { $s['Sürücüler']++ }; if ($x.Kategori -like 'Temizlik*') { $s['Temizlik']++ } } }
         # Henuz taranmamis menude 0 yerine bosluk, taranirken uc nokta gorunur.
-        $Bekleyen = @{}; foreach ($m in 'Sürücüler','Temizlik','Disk','Programlar','Başlangıç','Gizlilik','Geri Al','Güncellemeler','Donanım','Güvenlik Duvarı','Ne Değişti?') { $h = TaranmaDurumu $m; if ($h -ne 'bitti') { $Bekleyen[$m] = $h } }
+        $Bekleyen = @{}; foreach ($m in 'Sürücüler','Temizlik','Disk','Bellek','Programlar','Başlangıç','Gizlilik','Geri Al','Güncellemeler','Donanım','Güvenlik Duvarı','Ne Değişti?') { $h = TaranmaDurumu $m; if ($h -ne 'bitti') { $Bekleyen[$m] = $h } }
         $Gruplar[0].Bas.Content.Children[2].Text = Cevir $(if ($s['Kötü']) { "$($s['Kötü']) acil" } else { '' })
         foreach ($b in $MenuOgeleri) { $b.Content.Children[1].Text = if ($s[$b.Tag] -or !$Bekleyen[$b.Tag]) { [int]$s[$b.Tag] } elseif ($Bekleyen[$b.Tag] -eq 'suruyor') { '…' } else { '' }; [Windows.Automation.AutomationProperties]::SetName($b, "$(Goster $b.Tag): $([int]$s[$b.Tag])") }
         ($MenuOgeleri | Where-Object Tag -eq 'Ne Sorunun Var?').Content.Children[1].Text = ''
@@ -682,7 +683,7 @@ $KonsolDurdur.Add_Click({ if ($script:onarim -and $script:konsol -ne [IntPtr]::Z
 function OnarimBaslat($s) {
     if (HavuzEngeli) { return }
     $nokta = ''
-    if (!$script:noktaTamam -and $s.Id -notin 'GeriYukleme','Kopya' -and !$Yoneticisiz) {
+    if (!$script:noktaTamam -and $s.Id -notin 'GeriYukleme','Kopya','BellekProgram' -and !$Yoneticisiz) {
         $nokta = @"
 Write-Host $(Tirnak (Cevir 'Geri yükleme noktası oluşturuluyor (Windows günde en fazla bir tane oluşturur)...')) -ForegroundColor Cyan
 try { Checkpoint-Computer -Description 'OSysDoc' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop }
@@ -753,7 +754,7 @@ function OnarimBitti {
         $n = 0; for ($i = $satirlar.Count - 1; $i -ge 0; $i--) { if ($satirlar[$i].Id -eq 'Kopya' -and ![IO.File]::Exists($satirlar[$i].Ad)) { $satirlar.RemoveAt($i); $n++ } }
         Guncelle; $Durum.Text = Cevir "$n kopya Geri Dönüşüm Kutusu'na gönderildi."; return
     }
-    if ($s.Id -ne 'GeriYukleme') { $script:noktaTamam = $true }
+    if ($s.Id -notin 'GeriYukleme','BellekProgram') { $script:noktaTamam = $true }
     $z = @{}; foreach ($p in (JsonOku $OnarimDosyasi).PSObject.Properties) { $z[$p.Name] = $p.Value }
     $z[$s.Id] = (Get-Date).ToString('s'); $z | ConvertTo-Json | Set-Content $OnarimDosyasi -Encoding UTF8
     $script:sonOnarilan = $s
@@ -883,13 +884,14 @@ $Nabiz.Add_SizeChanged({ NabizCiz })
 # Sutunlar pencereyle birlikte genisler.
 $Liste.Add_SizeChanged({ Sutunlar })
 $MasaustuUyarisi = 'Bazı güncellemelerde masaüstü ve görev çubuğu kısa süre kaybolur, açık klasör pencereleri kapanır. Geri gelmezse OSysDoc yeniden açar.'
+$KapatmaUyarisi = 'Program zorlanmadan kapatılır; kaydedilmemiş işin varsa sana sorar.'
 # Tek onayla hepsini siraya koyar. Ayni komut birden fazla satirda varsa bir kez calisir.
 function SirayaKoy($Satirlar, [string]$EvetYazi) {
     if (HavuzEngeli) { return }
     $l = @($Satirlar | Group-Object { Anahtar $_ } | ForEach-Object { $_.Group[0] })
     $m = ($l | Select-Object -First 12 | ForEach-Object { "• $(if ($_.Arac) { "$($_.Eylem): " })$($_.Ad)" }) -join "`n"
     if ($l.Count -gt 12) { $m += "`n… ve $($l.Count - 12) öge daha" }
-    $m += "`n`n" + $(if (!($l.Id -ne 'Kopya')) { 'Silmeden önce birebir aynı oldukları bir kez daha denetlenir. Dosyalar Geri Dönüşüm Kutusu''na gider.' } elseif ($script:onarim) { 'Süren onarım bitince kendiliğinden başlar.' } else { 'Önce geri yükleme noktası oluşturulur.' })
+    $m += "`n`n" + $(if (!($l.Id -ne 'Kopya')) { 'Silmeden önce birebir aynı oldukları bir kez daha denetlenir. Dosyalar Geri Dönüşüm Kutusu''na gider.' } elseif (!($l.Id -ne 'BellekProgram')) { $KapatmaUyarisi } elseif ($script:onarim) { 'Süren onarım bitince kendiliğinden başlar.' } else { 'Önce geri yükleme noktası oluşturulur.' })
     if ($l.Komut -match 'ProgramGuncelle') { $m += "`n`n$MasaustuUyarisi" }
     if ($l.Komut -like 'shutdown*') { $m += ' Yeniden başlatma en sona bırakılır.' }
     if (Sor "$($l.Count) $(if ($l.Arac -contains $true) { 'işlem' } else { 'onarım' }) sırayla çalışacak" $m '' $EvetYazi) {
@@ -910,7 +912,7 @@ $Liste.AddHandler([Windows.Controls.Primitives.ButtonBase]::ClickEvent, [Windows
     elseif (HavuzEngeli) { return }
     elseif ($s.Tur -eq 'Sıradan çıkar') { [void]$script:sira.Remove((Anahtar $s)); Guncelle; $Durum.Text = Cevir "Sıradan çıkarıldı: $($s.Ad)" }
     elseif ($script:onarim -and (Anahtar $script:onarim.Satir) -eq (Anahtar $s)) { $Durum.Text = Cevir "Bu onarım şu an çalışıyor: $($s.Ad)" }
-    elseif (Sor $s.Ad "$($s.Bulgu)$(if ($s.Komut -match 'ProgramGuncelle') { "`n`n$MasaustuUyarisi" })$(if ($script:onarim) { "`n`nSüren onarım bitince kendiliğinden başlar." })" $s.Komut $(if ($script:onarim) { 'Sıraya ekle' } elseif ($s.Arac) { $s.Eylem } else { 'Onar' })) {
+    elseif (Sor $s.Ad "$($s.Bulgu)$(if ($s.Komut -match 'ProgramGuncelle') { "`n`n$MasaustuUyarisi" })$(if ($s.Id -eq 'BellekProgram') { "`n`n$KapatmaUyarisi" })$(if ($script:onarim) { "`n`nSüren onarım bitince kendiliğinden başlar." })" $s.Komut $(if ($script:onarim) { 'Sıraya ekle' } elseif ($s.Arac) { $s.Eylem } else { 'Onar' })) {
         $script:sira.Add((Anahtar $s)); Guncelle
         if ($script:onarim) { $Durum.Text = Cevir "Sıraya eklendi: $($s.Ad). Şu an çalışan: $($script:onarim.Satir.Ad)" }
         elseif ($script:tarama.Count) { $Durum.Text = Cevir "Sıraya eklendi: $($s.Ad). Tarama bitince başlayacak." }

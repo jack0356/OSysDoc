@@ -2,7 +2,7 @@
 # Tarama bloklari hicbir seyi degistirmez; yalnizca okur. Degisiklik sadece Komut metni calistirilinca olur.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$Surum = '0.11.1'   # kurulum\OSysDoc.iss ve baslatici.cs ile ayni olmali
+$Surum = '0.12.0'   # kurulum\OSysDoc.iss ve baslatici.cs ile ayni olmali
 $KayitKlasoru = Join-Path $PSScriptRoot 'Kayitlar'
 $OnarimDosyasi = Join-Path $KayitKlasoru 'onarimlar.json'
 $YoneticiMi = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -274,6 +274,20 @@ function GezginSaglam {
     if (!('OSysGezgin' -as [type])) { Add-Type 'using System; using System.Runtime.InteropServices; public static class OSysGezgin { [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint t, out IntPtr r); public static bool Saglam() { IntPtr r; foreach (string c in new[] { "Progman", "Shell_TrayWnd" }) { IntPtr h = FindWindow(c, null); if (h == IntPtr.Zero || SendMessageTimeout(h, 0, IntPtr.Zero, IntPtr.Zero, 2, 2000, out r) == IntPtr.Zero) return false; } return true; } }' }
     [OSysGezgin]::Saglam()
 }
+# Belleği kullanan program: yalnız kapanması istenir, zorlanmaz; kaydedilmemiş iş varsa program kendisi sorar.
+function BellekKapat([string]$Yol) {
+    $oturum = (Get-Process -Id $PID).SessionId; $istenen = @(); $bos = 0
+    foreach ($i in 1..20) {
+        $l = @(Get-Process | Where-Object { $_.SessionId -eq $oturum -and $_.Path -eq $Yol })
+        if (!$l) { Write-Host (Cevir 'Program kapandı.') -ForegroundColor Green; return }
+        # Her pencereye bir kez sorulur; yoksa "Kaydedilsin mi?" sorusunun üstüne yeniden kapatma isteği gider.
+        foreach ($p in $l | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowHandle -notin $istenen }) { $istenen += $p.MainWindowHandle; [void]$p.CloseMainWindow() }
+        $bos = if ($l | Where-Object { $_.MainWindowHandle -ne 0 }) { 0 } else { $bos + 1 }
+        if ($bos -ge 5) { break }
+        Start-Sleep 1
+    }
+    Write-Host (Cevir $(if ($bos) { 'Penceresi kapandı ama program arka planda çalışıyor. Sağ alttaki simgesinden kapatabilirsin.' } else { 'Program hâlâ açık. Bir şey soruyorsa önce onu yanıtla.' })) -ForegroundColor Yellow
+}
 function GezginKontrol {
     foreach ($i in 1..10) { if (GezginSaglam) { return }; Start-Sleep 1 }
     Write-Host (Cevir 'Masaüstü kapandı veya dondu; Windows Gezgini yeniden başlatılıyor.') -ForegroundColor Yellow
@@ -444,7 +458,7 @@ function ProgramGuncelle([string]$Kimlik) {
 $Sikayetler = @(
     @{ Id = 'Ses'; Ad = 'Ses gelmiyor'; Idler = 'Ses','ServisTemel','Aygit'; Oneri = 'Sorun sürerse hoparlörü başka bir girişe tak ve programın kendi ses ayarına bak.' }
     @{ Id = 'Internet'; Ad = 'İnternet yok veya yavaş'; Idler = 'Kablosuz','Internet','Proxy','Hosts','ServisTemel','Duvar','Aygit'; Oneri = 'Sorun sürerse modemi kapatıp bir dakika sonra aç; başka bir cihazda da yoksa sorun modemde veya hattadır.' }
-    @{ Id = 'Yavas'; Ad = 'Bilgisayar yavaş'; Idler = 'Yavas','Bellek','Acilis','BosAlan','DiskSaglik','DiskAsinma','DiskOlay','Trim','ArkaPlan'; Oneri = 'Yavaşladığı anda yeniden bak; o an bilgisayarı yoran program burada görünür.' }
+    @{ Id = 'Yavas'; Ad = 'Bilgisayar yavaş'; Idler = 'Yavas','Bellek','BellekSizinti','Acilis','BosAlan','DiskSaglik','DiskAsinma','DiskOlay','Trim','ArkaPlan'; Oneri = 'Yavaşladığı anda yeniden bak; o an bilgisayarı yoran program burada görünür.' }
     @{ Id = 'Mavi'; Ad = 'Mavi ekran çıkıyor veya kendiliğinden kapanıyor'; Idler = 'MaviEkran','Degisim','Whea','Ekran','DiskSaglik','DiskOlay','Aygit','Imza'; Oneri = 'Sorun sürerse bellek testi yap, bilgisayarın içini tozdan temizle ve güç kaynağını kontrol ettir.' }
     @{ Id = 'Program'; Ad = 'Programlar açılmıyor veya çöküyor'; Idler = 'Cokme','Degisim','RegExe','RegKisit','RegPath','Appx','Dism'; Oneri = 'Yalnız bir program çöküyorsa onu kaldırıp yeniden kur.' }
     @{ Id = 'Guncelleme'; Ad = 'Windows güncellenmiyor'; Idler = 'WuHata','WuYeniden','WuAyar','WuTarih','ServisKapali','BosAlan','Dism','Saat','Internet'; Oneri = 'Bilgisayarı yeniden başlat, sonra Ayarlar > Windows Update bölümünden yeniden dene.' }
@@ -991,6 +1005,22 @@ $Kontroller = $OzelKontroller + @(
     $ilk = @(Get-CimInstance -Namespace root\wmi BatteryStaticData -ErrorAction SilentlyContinue)[0].DesignedCapacity; $dolu = @(Get-CimInstance -Namespace root\wmi BatteryFullChargedCapacity -ErrorAction SilentlyContinue)[0].FullChargedCapacity
     if ($ilk -and $dolu) { $y = [Math]::Min(100, [Math]::Round(100 * $dolu / $ilk)); Arac 'Bilgi' 'Pil' "Pil ilk günkü gücünün %$y kadarını tutuyor.$(if ($y -lt 60) { ' Değiştirme zamanı gelmiş olabilir.' })" }
     Arac 'Bilgi' 'İşlemci sıcaklığı' 'Windows bunu güvenilir biçimde vermez; özel sürücü kurmadan okunamaz.' } }
+@{ Id='BellekProgram'; Kategori='Bellek'; Ad='Belleği kullanan programlar'; Arac=$true; Tara={
+    $o = Get-CimInstance Win32_OperatingSystem
+    Arac 'Bilgi' 'Bellek (RAM)' ('{0:N1} GB belleğin {1:N1} GB kadarı boş.' -f ($o.TotalVisibleMemorySize / 1MB), ($o.FreePhysicalMemory / 1MB))
+    # Gorev Yoneticisi'nin gosterdigi sayi: yalniz o programa ait bellek. Buyuk dosyayi bellege esleyen program (yerel yapay zeka gibi) orada az gorunur; onda toplam sayilir.
+    $bayt = @{}; foreach ($x in Get-CimInstance Win32_PerfRawData_PerfProc_Process -Property IDProcess, WorkingSetPrivate) { $bayt[[int]$x.IDProcess] = [double]$x.WorkingSetPrivate }
+    $oturum = (Get-Process -Id $PID).SessionId
+    $g = Get-Process | Where-Object Id -gt 0 | Group-Object { if ($_.Path) { $_.Path } else { $_.Name } } | ForEach-Object { [pscustomobject]@{ Yol = $_.Name; L = $_.Group; Bayt = ($_.Group | ForEach-Object { if ($_.WorkingSet64 - $bayt[$_.Id] -gt 1GB) { $_.WorkingSet64 } else { $bayt[$_.Id] } } | Measure-Object -Sum).Sum } }
+    foreach ($x in $g | Where-Object Bayt -ge 200MB | Sort-Object Bayt -Descending | Select-Object -First 20) {
+        $p = $x.L[0]; $ad = if ($p.Path -and "$($p.Description)".Trim()) { $p.Description.Trim() } else { $p.Name }
+        # Python ve Java baska programlari calistirir; hangisinin kapanacagi pencere adindan anlasilir.
+        if ($p.Name -match '^(python|java)w?$' -and ($pencere = @($x.L.MainWindowTitle | Where-Object { $_ }) -join ', ')) { $ad += " ($pencere)" }
+        $m = "$(if ($x.Bayt -ge 1GB) { '{0:N1} GB' -f ($x.Bayt / 1GB) } else { '{0:N0} MB' -f ($x.Bayt / 1MB) }) kullanıyor, $($x.L.Count) işlem."
+        if ("$($p.Path)".StartsWith("$env:windir\", 'OrdinalIgnoreCase') -or !($x.L.SessionId -ne 0)) { Arac 'Program' $ad "$m Windows'un parçası veya arka plan hizmeti; buradan kapatılmaz." }
+        elseif ($x.L | Where-Object { $_.SessionId -eq $oturum -and $_.MainWindowHandle -ne 0 }) { Arac 'Program' $ad $m "BellekKapat $(Tirnak $x.Yol)" 'Programı Kapat' }
+        else { Arac 'Program' $ad "$m Kendi penceresinden veya simgesinden kapat." }
+    } } }
 @{ Id='AgProgram'; Kategori='Güvenlik Duvarı: engellenen program internete çıkamaz ve kendini güncelleyemez; engeli buradan kaldırabilirsin'; Ad='İnternete bağlanan programlar'; Arac=$true; Tara={
     if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object { "$($_.Enabled)" -ne 'True' }) { Arac 'Dikkat' 'Windows güvenlik duvarı kapalı' 'Kapalı olduğu sürece buradaki engeller çalışmaz.' }
     $engelli = @(Get-NetFirewallRule -Group OSysDoc -ErrorAction SilentlyContinue | ForEach-Object Description | Sort-Object -Unique)
@@ -1195,6 +1225,13 @@ $Kontroller = $OzelKontroller + @(
     $o = Get-CimInstance Win32_OperatingSystem; $y = 100 * $o.FreePhysicalMemory / $o.TotalVisibleMemorySize
     $m = 'Belleğin %{0:N0} kadarı boş ({1:N0} GB toplam).' -f $y, ($o.TotalVisibleMemorySize / 1MB)
     if ($y -ge 15) { Sonuc 'İyi' $m } else { Sonuc $(if ($y -lt 5) {'Kötü'} else {'Orta'}) $m 'Start-Process taskmgr.exe' 'Aç' } } }
+@{ Id='BellekSizinti'; Kategori='Kararlılık ve Performans'; Ad='Windows''un tuttuğu bellek'; Tara={
+    # Surucunun geri vermedigi bellek hicbir programda gorunmez, yalniz bu toplamda birikir.
+    $b = Get-CimInstance Win32_PerfRawData_PerfOS_Memory; $gb = ($b.PoolPagedBytes + $b.PoolNonpagedBytes) / 1GB
+    $y = 100 * $gb / ((Get-CimInstance Win32_OperatingSystem).TotalVisibleMemorySize / 1MB)
+    if (!$gb) { return Sonuc 'Bilinmiyor' 'Windows bellek bilgisini vermedi.' }
+    if ($gb -lt 2 -or $y -lt 15) { return Sonuc 'İyi' ('Windows''un kendisi {0:N1} GB kullanıyor; olağan.' -f $gb) }
+    Sonuc $(if ($y -ge 35) {'Kötü'} else {'Orta'}) ('Windows''un kendisi {0:N1} GB tutuyor (belleğin %{1:N0} kadarı). Bir sürücü belleği geri vermiyor olabilir; yeniden başlatınca boşalır. Açık işlerini kaydet.' -f $gb, $y) 'shutdown /r /t 60; $global:OSysYeniden = $true' } }
 @{ Id='Acilis'; Kategori='Kararlılık ve Performans'; Ad='Açılış süresi'; Yonetici=$true; Tara={
     $o = if (Get-WinEvent -ListLog 'Microsoft-Windows-Diagnostics-Performance/Operational' -ErrorAction SilentlyContinue) { Olaylar 'Microsoft-Windows-Diagnostics-Performance/Operational' 'Microsoft-Windows-Diagnostics-Performance' 100 (Get-Date).AddDays(-60) | Select-Object -First 1 }
     if (!$o) { return Sonuc 'Bilinmiyor' 'Windows son 60 günde açılış süresi kaydetmemiş.' }
