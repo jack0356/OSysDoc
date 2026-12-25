@@ -1002,11 +1002,27 @@ foreach ($f in @('FindWindowExW', [IntPtr], @([IntPtr], [IntPtr], [string], [Int
 }
 # Gorev cubugunda PowerShell degil OSysDoc simgesi cikar; pencere acilmadan once cagrilmali.
 $tur.DefinePInvokeMethod('SetCurrentProcessExplicitAppUserModelID', 'shell32.dll', 'Public, Static, PinvokeImpl', 'Standard', [int], [Type[]]@([string]), 'Winapi', 'Unicode').SetImplementationFlags('PreserveSig')
+$tur.DefinePInvokeMethod('SHGetPropertyStoreForWindow', 'shell32.dll', 'Public, Static, PinvokeImpl', 'Standard', [int], [Type[]]@([IntPtr], [Guid].MakeByRefType(), [IntPtr].MakeByRefType()), 'Winapi', 'Unicode').SetImplementationFlags('PreserveSig')
 $dwm = $tur.CreateType()
 [void]$dwm::SetCurrentProcessExplicitAppUserModelID('OSysDoc.OSysDoc')
+# Dugmenin adi da OSysDoc olur; ad yalniz acma komutuyla birlikte gecerlidir. WPF'in ic turleri kullanilir, derleme beklenmez.
+function GorevCubuguAdi([IntPtr]$h) {
+    $wpf = [Windows.Window].Assembly; $yaz = $wpf.GetType('Standard.IPropertyStore').GetMethod('SetValue')
+    $iid = [Guid]'886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99'; $ptr = [IntPtr]::Zero
+    if ($dwm::SHGetPropertyStoreForWindow($h, [ref]$iid, [ref]$ptr)) { return }
+    $depo = [Runtime.InteropServices.Marshal]::GetObjectForIUnknown($ptr); [void][Runtime.InteropServices.Marshal]::Release($ptr)
+    $exe = Join-Path $PSScriptRoot 'OSysDoc.exe'
+    $komut = if (Test-Path -LiteralPath $exe) { "`"$exe`"" } else { "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`"" }
+    foreach ($o in @(2, $komut), @(3, "$PSScriptRoot\OSysDoc.ico,0"), @(4, 'OSysDoc'), @(5, 'OSysDoc.OSysDoc')) {
+        $anahtar = [Activator]::CreateInstance($wpf.GetType('Standard.PKEY'), [Reflection.BindingFlags]'Instance, Public, NonPublic', $null, [object[]]@([Guid]'9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3', [uint32]$o[0]), $null)
+        $deger = [Activator]::CreateInstance([Windows.DependencyObject].Assembly.GetType('MS.Internal.Interop.PROPVARIANT'), $true); $deger.GetType().GetMethod('SetValue', [Reflection.BindingFlags]'Instance, Public, NonPublic', $null, [Type[]]@([string]), $null).Invoke($deger, @([string]$o[1]))
+        [void]$yaz.Invoke($depo, [object[]]@($anahtar, $deger))
+    }
+}
 $w.Add_SourceInitialized({
     $h = (New-Object Windows.Interop.WindowInteropHelper $w).Handle
     $v = 1; [void]$dwm::DwmSetWindowAttribute($h, 20, [ref]$v, 4); $v = 0x282523; [void]$dwm::DwmSetWindowAttribute($h, 35, [ref]$v, 4)
+    try { GorevCubuguAdi $h } catch { }   # yalniz gorunus; olmazsa program yine acilir
 })
 $w.Add_Closing({ param($p, $e) if ($script:onarim -and !(Sor 'Onarım sürüyor' 'Program kapanırsa süren onarım devam eder, sırada bekleyenler çalışmaz.' '' 'Yine de kapat')) { $e.Cancel = $true } else { KonsolBirak } })
 [void]$w.ShowDialog()
