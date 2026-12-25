@@ -50,8 +50,8 @@ function SilmeKomutu([string]$Anahtar, [string]$Ad) {
 function ServisKomutu([string]$Ad, [string]$Tip) {
     "try { Set-Service $Ad -StartupType $Tip -ErrorAction Stop } catch { Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\$Ad' Start $(@{ Automatic = 2; Manual = 3 }[$Tip]) -Type DWord -ErrorAction Stop; `$global:OSysYeniden = `$true; `$Error.Clear(); Write-Host $(Tirnak (Cevir 'Ayar, bilgisayar yeniden başlatılınca geçerli olur.')) -ForegroundColor Yellow }"
 }
-# DISM'in kodu saklanir; yoksa ardindan calisan sfc onu ezer.
-$DismKomutu = 'DISM /Online /Cleanup-Image /RestoreHealth; $dism = $LASTEXITCODE; sfc /scannow'
+# DISM'in kodu saklanir; yoksa ardindan calisan sfc onu ezer. sfc bozuk dosyayi yeniden baslatmada degistirir; DISM hata verdiyse sonuc o hatadir.
+$DismKomutu = 'DISM /Online /Cleanup-Image /RestoreHealth; $dism = $LASTEXITCODE; sfc /scannow; if (!$dism -and (Test-Path ''HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending'')) { $OSysYeniden = $true }'
 
 # ---- ONARIM SONUCU
 # Komutun akisini degistirmeden, pencere kapanirken son hatayi yazar. trap ve try/finally kullanilmaz: hatada durmasi gereken komutu surdurur ya da tersini yaparlar.
@@ -1276,6 +1276,7 @@ function SfcYorumla([string]$cikti, [datetime]$bas = (Get-Date), [string]$gunluk
         $sr = @(Select-String -LiteralPath $gunluk -Pattern '[SR]' -SimpleMatch -ErrorAction SilentlyContinue | ForEach-Object Line | Where-Object { [string]::CompareOrdinal($_, $ilk) -ge 0 })
         if ($sr -match 'Cannot (verify|repair)|Could not reproject') { Sonuc 'Kötü' 'Bozuk veya değiştirilmiş sistem dosyaları var.' $DismKomutu -Toplu }
         elseif ($sr -match 'Verify complete') { Sonuc 'İyi' 'Korunan dosyaların tamamı sağlam.' }
+        elseif (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') { Sonuc 'Bilinmiyor' 'Önceki onarım veya güncelleme yeniden başlatma bekliyor; SFC o zamana kadar çalışmaz. Bilgisayarı yeniden başlat, sonra yeniden tara.' }
         else { Sonuc 'Bilinmiyor' 'SFC yanıtı yorumlanamadı. Elle çalıştır: sfc /verifyonly' }
     }
 }

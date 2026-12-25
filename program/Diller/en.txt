@@ -238,6 +238,7 @@ Ayrıntılı taramada bozulma bulunmadı. => The detailed scan found no corrupti
 Korunan sistem dosyaları (SFC) => Protected system files (SFC)
 Korunan dosyaların tamamı sağlam. => All protected files are intact.
 Bozuk veya değiştirilmiş sistem dosyaları var. => Some system files are corrupt or modified.
+Önceki onarım veya güncelleme yeniden başlatma bekliyor; SFC o zamana kadar çalışmaz. Bilgisayarı yeniden başlat, sonra yeniden tara. => An earlier repair or update is waiting for a restart; SFC cannot run until then. Restart the computer, then scan again.
 SFC yanıtı yorumlanamadı. Elle çalıştır: sfc /verifyonly => The SFC output could not be read. Run it by hand: sfc /verifyonly
 Kurtarma ortamı (WinRE) => Recovery environment (WinRE)
 Kurtarma ortamı açık. => The recovery environment is on.

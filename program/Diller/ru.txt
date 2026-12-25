@@ -235,6 +235,7 @@ Ayrıntılı taramada bozulma bulunmadı. => Подробная проверка
 Korunan sistem dosyaları (SFC) => Защищённые системные файлы (SFC)
 Korunan dosyaların tamamı sağlam. => Все защищённые файлы целы.
 Bozuk veya değiştirilmiş sistem dosyaları var. => Есть повреждённые или изменённые системные файлы.
+Önceki onarım veya güncelleme yeniden başlatma bekliyor; SFC o zamana kadar çalışmaz. Bilgisayarı yeniden başlat, sonra yeniden tara. => Предыдущее исправление или обновление ждёт перезагрузки; до этого SFC не запустится. Перезагрузите компьютер и повторите проверку.
 SFC yanıtı yorumlanamadı. Elle çalıştır: sfc /verifyonly => Не удалось распознать ответ SFC. Запустите вручную: sfc /verifyonly
 Kurtarma ortamı (WinRE) => Среда восстановления (WinRE)
 Kurtarma ortamı açık. => Среда восстановления включена.

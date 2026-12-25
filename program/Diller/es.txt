@@ -235,6 +235,7 @@ Ayrıntılı taramada bozulma bulunmadı. => El análisis detallado no encontró
 Korunan sistem dosyaları (SFC) => Archivos protegidos del sistema (SFC)
 Korunan dosyaların tamamı sağlam. => Todos los archivos protegidos están intactos.
 Bozuk veya değiştirilmiş sistem dosyaları var. => Hay archivos del sistema dañados o modificados.
+Önceki onarım veya güncelleme yeniden başlatma bekliyor; SFC o zamana kadar çalışmaz. Bilgisayarı yeniden başlat, sonra yeniden tara. => Una reparación o actualización anterior espera un reinicio; hasta entonces SFC no puede ejecutarse. Reinicia el equipo y vuelve a analizar.
 SFC yanıtı yorumlanamadı. Elle çalıştır: sfc /verifyonly => No se pudo interpretar la respuesta de SFC. Ejecútalo a mano: sfc /verifyonly
 Kurtarma ortamı (WinRE) => Entorno de recuperación (WinRE)
 Kurtarma ortamı açık. => El entorno de recuperación está activado.

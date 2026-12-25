@@ -78,12 +78,14 @@ try {
 
 Yaz "`r`n== Onarimlar"
 # Servis denemelerinden once: DISM, TrustedInstaller servisine muhtac.
-YalnizKomut 'DISM + SFC' Dism $DismKomutu 30
-# Gercek bozulma. Birincide yalniz System32'deki dosya bozulur (SFC depodan duzeltir), ikincide depodaki asli da (DISM internetten indirir).
+# Gercek bozulma: System32'deki dosya bozulur; SFC saglamini depodan bulup yeniden baslatmada degistirmek uzere siraya koymali (Sandbox acilista sirayi islemez, son adim gorulemez). Depo bozulmasi burada denenemez: Sandbox'in deposu zaten eksiktir, DISM kaynak bulamaz (0x800F081F).
 function SahipOl([string]$f) { & takeown.exe /f $f | Out-Null; & icacls.exe $f /grant '*S-1-5-32-544:F' | Out-Null }
-$sfcDosya = "$env:windir\System32\cipher.exe"; $sfcOzet = (Get-FileHash $sfcDosya).Hash; $depoDosya = "$env:windir\System32\clip.exe"; $depoOzet = (Get-FileHash $depoDosya).Hash
-Dene 'Bozuk sistem dosyasi (SFC)' DerinSfc '.' { SahipOl $sfcDosya; Remove-Item -LiteralPath $sfcDosya -Force; Set-Content -LiteralPath $sfcDosya 'bozuk' } { (Get-FileHash $sfcDosya).Hash -eq $sfcOzet } $null 40
-Dene 'Bozuk bilesen deposu (DISM)' DerinDism '.' { SahipOl $depoDosya; $d = [IO.File]::Open($depoDosya, 'Open', 'Write'); $d.Position = 5000; $d.Write((New-Object byte[] 4000), 0, 4000); $d.Close() } { (Get-FileHash $depoDosya).Hash -eq $depoOzet } $null 40
+$sfcDosya = "$env:windir\System32\cipher.exe"; $sfcOzet = (Get-FileHash $sfcDosya).Hash
+SahipOl $sfcDosya; Remove-Item -LiteralPath $sfcDosya -Force; Set-Content -LiteralPath $sfcDosya 'bozuk'
+YalnizKomut 'DISM + SFC' Dism $DismKomutu 30
+Yaz ("{0,-11} Bozuk sistem dosyasi (SFC)" -f $(if ((Get-FileHash $sfcDosya).Hash -eq $sfcOzet -or (Select-String -LiteralPath "$env:windir\WinSxS\pending.xml" -Pattern 'System32\cipher.exe' -SimpleMatch -Quiet)) { 'GECTI' } else { 'KALDI' }))
+# Onarim yeniden baslatma bekler; SFC o sirada calismaz ve program bunu soylemeli.
+$r = @(Tara DerinSfc); Yaz ("{0,-11} SFC yeniden baslatma beklerken | {1}" -f $(if ($r[0].Bulgu -match 'SFC o zamana kadar') { 'GECTI' } else { 'KALDI' }), (Ozet $r))
 # ---- KAYIT DEFTERI
 $wl = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
 Dene 'Winlogon Shell' RegAcilis 'Shell' { RegYaz $wl Shell 'C:\kotu.exe' String } { (Deger $wl Shell) -eq 'explorer.exe' }
