@@ -521,6 +521,7 @@ Başka bir kurulum sürüyor. Bitince yeniden dene. => Une autre installation es
 İnternet bağlantısı yok. => Pas de connexion Internet.
 Önce bilgisayarı yeniden başlatmak gerekiyor. => Il faut d'abord redémarrer l'ordinateur.
 Kurulum iptal edildi. => L'installation a été annulée.
+Programın ihtiyaç duyduğu başka bir program kurulamadı. => Un autre programme dont ce programme a besoin n'a pas pu être installé.
 Programı kendi içinden veya kendi sitesinden güncelle. => Mettez-la à jour depuis l'application ou son site.
 Güncellendi => Mis à jour
 Güncellenmedi => Non mis à jour

@@ -524,6 +524,7 @@ Başka bir kurulum sürüyor. Bitince yeniden dene. => Another installation is r
 İnternet bağlantısı yok. => There is no internet connection.
 Önce bilgisayarı yeniden başlatmak gerekiyor. => The computer must be restarted first.
 Kurulum iptal edildi. => The installation was cancelled.
+Programın ihtiyaç duyduğu başka bir program kurulamadı. => Another program that this program needs could not be installed.
 Programı kendi içinden veya kendi sitesinden güncelle. => Update it from within the app or from its own website.
 Güncellendi => Updated
 Güncellenmedi => Not updated

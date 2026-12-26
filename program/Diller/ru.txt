@@ -521,6 +521,7 @@ Başka bir kurulum sürüyor. Bitince yeniden dene. => Выполняется д
 İnternet bağlantısı yok. => Нет подключения к интернету.
 Önce bilgisayarı yeniden başlatmak gerekiyor. => Сначала нужно перезагрузить компьютер.
 Kurulum iptal edildi. => Установка отменена.
+Programın ihtiyaç duyduğu başka bir program kurulamadı. => Не удалось установить другую программу, необходимую этой программе.
 Programı kendi içinden veya kendi sitesinden güncelle. => Обновите её из самой программы или с её сайта.
 Güncellendi => Обновлено
 Güncellenmedi => Не обновлено

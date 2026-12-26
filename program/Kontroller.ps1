@@ -72,13 +72,15 @@ function OnarimKaydi([string]$KayitDosyasi) {
 # Suruyor: onarimdan sonraki taramada sorun hala var. Durdu: komut hata yuzunden yarida kaldi.
 function OnarimSonucu([string]$Id, [string]$Ad, [string]$Komut, $Kayit, [bool]$Suruyor, [bool]$Durdu) {
     $yeniden = $Kayit.Yeniden -or $Kayit.Kod -in 3010, 1641; $sebep = ''; $oneri = ''; $kod = if ($Kayit.Kod) { '0x{0:X8}' -f ($Kayit.Kod -band 0xFFFFFFFFL) }
+    # winget eski dosyalari silip yarida kalirsa satir listeden cikar; guncellendi sayilmaz. 0x8A15002B: zaten guncel.
+    if ($Komut -match 'ProgramGuncelle' -and $kod -and !$yeniden -and $kod -ne '0x8A15002B') { $Suruyor = $true }
     if (!$Suruyor) { $durum = 'Düzeldi'; if ($yeniden) { $oneri = 'Tam olarak geçerli olması için bilgisayarı yeniden başlat.' } }
     elseif (!$Durdu -and ($yeniden -or $Komut -match 'netsh|chkdsk')) { $durum = 'Yeniden başlatma bekliyor'; $oneri = 'Bilgisayarı yeniden başlat, sonra yeniden tara.' }
     else {
         $durum = 'Düzelmedi'
         $kaynakYok = $Komut.StartsWith('DISM ', 'Ordinal') -and $kod -in '0x800F081F', '0x800F0906', '0x800F0907', '0x800F0950', '0x800F0954'
         $winreYok = $Id -eq 'WinRE' -and !(Test-Path -LiteralPath "$env:windir\System32\Recovery\Winre.wim")
-        $wingetSebep = @{ '0x8A150101' = 'Program şu an açık. Kapatıp yeniden dene.'; '0x8A150103' = 'Program şu an açık. Kapatıp yeniden dene.'; '0x8A150102' = 'Başka bir kurulum sürüyor. Bitince yeniden dene.'; '0x8A150107' = 'İnternet bağlantısı yok.'; '0x8A15010A' = 'Önce bilgisayarı yeniden başlatmak gerekiyor.'; '0x8A15010C' = 'Kurulum iptal edildi.' }["$kod"]
+        $wingetSebep = @{ '0x8A150101' = 'Program şu an açık. Kapatıp yeniden dene.'; '0x8A150103' = 'Program şu an açık. Kapatıp yeniden dene.'; '0x8A150102' = 'Başka bir kurulum sürüyor. Bitince yeniden dene.'; '0x8A150107' = 'İnternet bağlantısı yok.'; '0x8A15010A' = 'Önce bilgisayarı yeniden başlatmak gerekiyor.'; '0x8A15010C' = 'Kurulum iptal edildi.'; '0x8A150110' = 'Programın ihtiyaç duyduğu başka bir program kurulamadı.' }["$kod"]
         $sebep = if ($wingetSebep) { $wingetSebep } elseif ($kaynakYok) { "Windows, onarım için gereken dosyaları bulamadı ($kod)." } elseif ($winreYok) { 'Kurtarma dosyası (Winre.wim) bu bilgisayarda yok.' }
             elseif ($Durdu -and $Kayit.Durma) { "Windows'un yanıtı: $($Kayit.Durma)" } elseif ($Kayit.Hata) { "Windows'un yanıtı: $($Kayit.Hata)" } elseif ($Durdu) { 'Komut bir hata yüzünden yarıda durdu.' } elseif ($kod) { "Komut hata koduyla bitti: $kod." } else { 'Komut hatasız bitti ama sorun sürüyor.' }
         # Windows'u yeniden yuklemek, havuz icin dondurulan suruculeri degistirebilir.
@@ -448,8 +450,13 @@ function WingetKullanici([string]$Arg) {
     Unregister-ScheduledTask -TaskName $ad -Confirm:$false
 }
 function ProgramGuncelle([string]$Kimlik) {
-    $arg = "upgrade --id $Kimlik --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity"
-    winget $arg.Split(' '); if ($LASTEXITCODE -eq 0x8A15007D) { WingetKullanici $arg }
+    $arg = "--id $Kimlik --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity"
+    # 0x8A150110: programin gerektirdigi baska program yoneticiyken kurulamadi.
+    winget ("upgrade $arg".Split(' ')); $kullanici = $LASTEXITCODE -in 0x8A15007D, 0x8A150110; if ($kullanici) { WingetKullanici "upgrade $arg" }
+    # winget tasinabilir programin eski dosyalarini silip yarida kalabilir; o zaman olu kayit temizlenir, yeni surum bastan kurulur.
+    if ($LASTEXITCODE -eq 0x8A150052 -and (WingetOluKayitlar | Where-Object Kimlik -eq $Kimlik)) {
+        WingetKaydiSil $Kimlik; if ($kullanici) { WingetKullanici "install $arg" } else { winget ("install $arg".Split(' ')) }
+    }
     if ($LASTEXITCODE -eq 0x8A150109) { $global:OSysYeniden = $true }
     GezginKontrol
 }

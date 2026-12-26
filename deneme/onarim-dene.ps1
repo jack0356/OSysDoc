@@ -242,6 +242,19 @@ Bak 'Dosyalari silinmis winget kaydi' {
     Get-ChildItem $y -Directory | Remove-Item -Recurse -Force; $s = Tara ProgGuncel | Where-Object Ad -like 'RipGrep*'; $n = Calistir ProgGuncel $s.Komut
     $o = OnarimSonucu ProgGuncel $s.Ad $s.Komut $script:kayit ([bool](Tara ProgGuncel | Where-Object Ad -like 'RipGrep*')) $false
     ($saglam -eq 'Yeni sürüm' -and $s.Derece -eq 'Eski kayıt' -and $o.Durum -eq 'Düzeldi' -and !(Test-Path $a.PSPath) -and !(Test-Path $y) -and (Select-String -Path "$yer\Kayitlar\yedek-*.reg" -Pattern 'ripgrep' -Quiet) -and (Test-Path C:\elle\rg.exe)), "once: $saglam, silinince: $($s.Derece), sonuc: $($o.Durum) $($o.Sebep), kayit gitti: $(!(Test-Path $a.PSPath)), elle konan duruyor: $(Test-Path C:\elle\rg.exe) $n" }
+# winget eski dosyalari silip 0x8A150052 ile yarida kaliyor (klasor yolu farkli harflerle yazilinca). Bu hata burada olusmaz: "upgrade" taklit edilir, "install" gercektir.
+Bak 'Yarida kalan tasinabilir guncelleme' {
+    & winget install --id BurntSushi.ripgrep.MSVC --version 14.1.0 --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity | Out-File "$cikis\winget-kur.txt" -Append -Encoding utf8
+    $kayit = { @(Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' | Where-Object { $_.GetValue('WinGetPackageIdentifier') -eq 'BurntSushi.ripgrep.MSVC' }) }
+    $y = (& $kayit)[0].GetValue('InstallLocation'); $s = Tara ProgGuncel | Where-Object Ad -like 'RipGrep*'
+    foreach ($kur in $false, $true) {
+        $sahte = "function winget { if (`$args[0] -eq 'upgrade') { Get-ChildItem $(Tirnak $y) -Directory | Remove-Item -Recurse -Force; `$global:LASTEXITCODE = 0x8A150052 } else { $(if ($kur) { '& winget.exe @args' } else { '$global:LASTEXITCODE = 0x8A150107' }) } }; "
+        $n += Calistir ProgGuncel ($s.Komut -replace '(?=ProgramGuncelle)', $sahte.Replace('$', '$$')) 6
+        $o = OnarimSonucu ProgGuncel $s.Ad $s.Komut $script:kayit ([bool](Tara ProgGuncel | Where-Object Ad -like 'RipGrep*')) $false; $d += "$($o.Durum) / "
+        if (!$kur) { & winget install --id BurntSushi.ripgrep.MSVC --version 14.1.0 --exact --source winget --silent --accept-package-agreements --accept-source-agreements --disable-interactivity | Out-Null }
+    }
+    $k = & $kayit; $e = Get-ChildItem $k[0].GetValue('InstallLocation') -Recurse -Filter rg.exe
+    ($d -eq 'Güncellenmedi / Güncellendi / ' -and $k.Count -eq 1 -and $e -and [version]$k[0].GetValue('DisplayVersion') -gt [version]'14.1.0'), "sonuclar: $d kayit: $($k.Count), surum: $($k[0].GetValue('DisplayVersion')), rg.exe: $([bool]$e) $n" }
 Dene 'Guc tasarrufu plani' Yavas 'Güç planı' { & powercfg.exe /setactive a1841308-3541-4fab-bc81-f71556f20b4a; if ($LASTEXITCODE) { throw 'plan yok' } }
 foreach ($x in 'microphone', 'webcam') { RegYaz "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$x" Value Deny String }
 Bak 'Kapali mikrofon ve kamera izni' { $r = @(Tara Izin | Where-Object Ad -like '*izni'); ($r.Count -eq 2), (Ozet $r) }
