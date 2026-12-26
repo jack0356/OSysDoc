@@ -20,7 +20,7 @@ $null = New-Item -ItemType Directory -Force $KayitKlasoru
 class Satir {
     [string]$Id; [string]$Kategori; [string]$Ad; [string]$Derece; [string]$Bulgu; [string]$Komut; [string]$Tur; [bool]$Toplu
     [string]$YAd; [string]$YBulgu; [string]$YKategori; [string]$YDerece; [string]$YDugme; [string]$YGizle   # ekranda gorunen (cevrilmis) yazilar
-    [bool]$Gizli; [string]$GizleYazi; [bool]$Secili; [string]$Dugme; [string]$Eylem; [bool]$Arac; [double]$Oran; [int]$Sira; [string]$Grup; [string]$YGrup
+    [bool]$Gizli; [string]$GizleYazi; [bool]$Secili; [string]$Dugme; [string]$Eylem; [bool]$Arac; [double]$Oran; [int]$Sira; [string]$Grup; [string]$YGrup; [string[]]$Liste; [bool]$Acik   # Liste: bulgunun altinda acilip kapanan adlar
 }
 
 # Ekranda ve raporda gorunen derece adlari. Program icinde ve kayitlarda İyi/Orta/Kötü kalir.
@@ -84,6 +84,16 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
         <Grid><Border CornerRadius="7" Background="{TemplateBinding Background}"/><Border x:Name="Isik" CornerRadius="7" Background="White" Opacity="0"/><ContentPresenter Margin="12,10,12,10"/></Grid>
         <ControlTemplate.Triggers>$(Tetik IsMouseOver Isik Opacity 0.08 0)</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
+    <Style x:Key="ListeAc" TargetType="ToggleButton">
+      <Setter Property="Cursor" Value="Hand"/><Setter Property="HorizontalAlignment" Value="Left"/><Setter Property="Margin" Value="0,7,0,2"/><Setter Property="Foreground" Value="#A9C1DC"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
+        <Border x:Name="Zemin" CornerRadius="6" Background="#3D4A58" Padding="10,4"><StackPanel Orientation="Horizontal">
+          <TextBlock x:Name="Ok" Text="&#xE76C;" FontFamily="{StaticResource Simge}" FontSize="10" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock x:Name="Yazi" Text="Listeyi göster" FontSize="12"/></StackPanel></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Zemin" Property="Background" Value="#4A5B6D"/></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="Ok" Property="Text" Value="&#xE70D;"/><Setter TargetName="Yazi" Property="Text" Value="$(Cevir 'Listeyi gizle')"/></Trigger>
+        </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    </Style>
     <Style TargetType="RadioButton">
       <Setter Property="GroupName" Value="Derece"/><Setter Property="Padding" Value="14,9,16,9"/><Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
@@ -127,11 +137,12 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style TargetType="ListViewItem">
-      <Setter Property="Foreground" Value="#E8E8E8"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Foreground" Value="#E8E8E8"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="VerticalContentAlignment" Value="Top"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListViewItem">
         <Border x:Name="Kutu" Background="#00454A50" CornerRadius="6" Padding="0,6"><GridViewRowPresenter Content="{TemplateBinding Content}" Columns="{TemplateBinding GridView.ColumnCollection}" VerticalAlignment="Center"/></Border>
         <ControlTemplate.Triggers>$(Tetik IsMouseOver Kutu '(Border.Background).(SolidColorBrush.Color)' '#FF3E4247' '#00454A50' Color)</ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
+      <Style.Triggers><DataTrigger Binding="{Binding Liste}" Value="{x:Null}"><Setter Property="VerticalContentAlignment" Value="Center"/></DataTrigger></Style.Triggers>
     </Style>
     <Style TargetType="ScrollBar">
       <Setter Property="Width" Value="12"/>
@@ -251,8 +262,12 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
         <GridViewColumn Header="Bileşen" Width="235"><GridViewColumn.CellTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding YAd}" TextWrapping="Wrap"/><TextBlock x:Name="KA" Text="{Binding YKategori}" TextWrapping="Wrap" FontSize="11" Foreground="#8F959C"/></StackPanel>
           <DataTemplate.Triggers><DataTrigger Binding="{Binding Arac}" Value="True"><Setter TargetName="KA" Property="Visibility" Value="Collapsed"/></DataTrigger></DataTemplate.Triggers></DataTemplate></GridViewColumn.CellTemplate></GridViewColumn>
         <GridViewColumn Header="Bulgu" Width="400"><GridViewColumn.CellTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding YBulgu}" TextWrapping="Wrap"/>
-          <Border x:Name="Cubuk" Height="7" CornerRadius="3" Background="#1D1F22" Margin="0,5,14,1" Visibility="Collapsed" ClipToBounds="True"><Border Background="#3F9DB4" CornerRadius="3" RenderTransformOrigin="0,0.5"><Border.RenderTransform><ScaleTransform ScaleX="{Binding Oran}"/></Border.RenderTransform></Border></Border></StackPanel>
-          <DataTemplate.Triggers><DataTrigger Binding="{Binding Eylem}" Value="oran"><Setter TargetName="Cubuk" Property="Visibility" Value="Visible"/></DataTrigger></DataTemplate.Triggers></DataTemplate></GridViewColumn.CellTemplate></GridViewColumn>
+          <Border x:Name="Cubuk" Height="7" CornerRadius="3" Background="#1D1F22" Margin="0,5,14,1" Visibility="Collapsed" ClipToBounds="True"><Border Background="#3F9DB4" CornerRadius="3" RenderTransformOrigin="0,0.5"><Border.RenderTransform><ScaleTransform ScaleX="{Binding Oran}"/></Border.RenderTransform></Border></Border>
+          <ToggleButton x:Name="LB" Style="{StaticResource ListeAc}" IsChecked="{Binding Acik}"/>
+          <Border x:Name="LK" Background="#2B2D30" CornerRadius="6" Padding="12,8,0,8" Margin="0,4,0,2" Visibility="Collapsed"><ItemsControl ItemsSource="{Binding Liste}" Focusable="False">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemWidth="230"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" ToolTip="{Binding}" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="#C9CDD2" Margin="0,3,14,3"/></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></Border></StackPanel>
+          <DataTemplate.Triggers><DataTrigger Binding="{Binding IsChecked, ElementName=LB}" Value="True"><Setter TargetName="LK" Property="Visibility" Value="Visible"/></DataTrigger><DataTrigger Binding="{Binding Liste}" Value="{x:Null}"><Setter TargetName="LB" Property="Visibility" Value="Collapsed"/></DataTrigger><DataTrigger Binding="{Binding Eylem}" Value="oran"><Setter TargetName="Cubuk" Property="Visibility" Value="Visible"/></DataTrigger></DataTemplate.Triggers></DataTemplate></GridViewColumn.CellTemplate></GridViewColumn>
         <GridViewColumn Header="Çalışacak komut" Width="285"><GridViewColumn.CellTemplate><DataTemplate><TextBox x:Name="KM" Text="{Binding Komut, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Foreground="#C9CDD2" TextWrapping="Wrap" MaxHeight="68" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12"/><DataTemplate.Triggers><DataTrigger Binding="{Binding Arac}" Value="True"><Setter TargetName="KM" Property="Visibility" Value="Collapsed"/></DataTrigger></DataTemplate.Triggers></DataTemplate></GridViewColumn.CellTemplate></GridViewColumn>
         <GridViewColumn Header="" Width="130"><GridViewColumn.CellTemplate><DataTemplate>
           <StackPanel>
@@ -385,7 +400,7 @@ function AramaSade([string]$m) { ($m -creplace '[ıİ]', 'i').ToLowerInvariant()
 $script:aranan = ''
 function Gorunur($x) {
     if (SikayetAcik) { return $x.Id -in $script:sikayet.Idler -and !$x.Gizli }
-    if ($AracMenusu[$script:secim]) { return $x.Arac -and $x.Kategori -like $AracMenusu[$script:secim] -and (!$script:aranan -or (AramaSade "$($x.YAd) $($x.YBulgu)").Contains($script:aranan)) }
+    if ($AracMenusu[$script:secim]) { return $x.Arac -and $x.Kategori -like $AracMenusu[$script:secim] -and (!$script:aranan -or (AramaSade "$($x.YAd) $($x.YBulgu) $($x.Liste)").Contains($script:aranan)) }
     if ($x.Arac) { return $false }
     if ($script:secim -eq 'Görmezden gelinen') { return $x.Gizli }
     if ($x.Gizli) { return $false }
@@ -491,11 +506,11 @@ function NabizCiz {
     NabizAk
     if (!$script:akan) { if ($script:tarama.Count) { $Benek.Visibility = 'Visible'; Canlandir $Benek ([Windows.Controls.Canvas]::LeftProperty) ([Math]::Max(0, $x0 - 4)) 200 } else { $Benek.Visibility = 'Hidden' } }
 }
-# Onarimda ve tamamlanmis cizgi yeniden taranirken top cizgiyi cizerek gider, arkasinda kalan iz soner. Is bitince cizginin tamami gorunur.
+# Cizgi tamamlaninca top onu cizerek gezer, arkasinda kalan iz soner. Pencere arkadayken durur ve cizginin tamami gorunur.
 $script:nabizSayisi = 0; $script:nabizNoktalari = @(); $script:akan = ''; $NabizIzi = 420
 function NabizAk {
     $en = $Nabiz.ActualWidth; $sol = [Windows.Controls.Canvas]::LeftProperty; $ust = [Windows.Controls.Canvas]::TopProperty
-    $yeni = if ($Animasyon -and $en -and $script:nabizSayisi -and ($script:onarim -or $script:sira.Count -or ($script:tarama.Count -and $script:tarama.Dolu -notcontains $false))) { "$($script:nabizNoktalari | ForEach-Object { $_ })" } else { '' }
+    $yeni = if ($Animasyon -and $en -and $script:nabizSayisi -and ($script:onarim -or $script:sira.Count -or ($w.IsActive -and $script:tarama.Dolu -notcontains $false))) { "$($script:nabizNoktalari | ForEach-Object { $_ })" } else { '' }
     if ($yeni -eq $script:akan) { return }
     $script:akan = $yeni
     if (!$yeni) { $Nabiz.OpacityMask = $null; $Benek.Visibility = 'Hidden'; foreach ($o in $sol, $ust) { $Benek.BeginAnimation($o, $null) }; Canlandir $Nabiz $Saydamlik 1 500 0; return }
@@ -859,7 +874,7 @@ $HepsiniSec.Add_Click({
 })
 $HizliTara.Add_Click({ TumTarama $false })
 $DerinTara.Add_Click({ TumTarama $true })
-$Ara.Add_TextChanged({ $AraIpucu.Visibility = if ($Ara.Text) { 'Hidden' } else { 'Visible' }; $script:aranan = AramaSade $Ara.Text.Trim(); $gorunum.Refresh(); Guncelle })
+$Ara.Add_TextChanged({ $AraIpucu.Visibility = if ($Ara.Text) { 'Hidden' } else { 'Visible' }; $script:aranan = AramaSade $Ara.Text.Trim(); foreach ($x in $satirlar) { if ($x.Liste) { $x.Acik = $script:aranan -and (AramaSade "$($x.Liste)").Contains($script:aranan) } }; $gorunum.Refresh(); Guncelle })
 $Ara.Add_KeyDown({ param($g, $e) if ($e.Key -eq 'Escape') { $Ara.Clear() } })
 $Kayitlar.Add_Click({ Start-Process explorer.exe "`"$KayitKlasoru`"" })
 $SorunBildir.Add_Click({
@@ -942,7 +957,7 @@ $Liste.AddHandler([Windows.Controls.Primitives.ButtonBase]::ClickEvent, [Windows
     param($gonderen, $olay)
     $s = $olay.OriginalSource.DataContext
     if ($s -isnot [Satir]) { return }
-    if ($olay.OriginalSource -is [Windows.Controls.CheckBox]) { return }
+    if ($olay.OriginalSource -is [Windows.Controls.Primitives.ToggleButton]) { return }
     elseif ($olay.OriginalSource.Tag -eq 'Gizle') { GizliDegistir $s }
     elseif ($s.Tur -eq 'Aç') { try { & ([scriptblock]::Create($s.Komut)) } catch { $Durum.Text = Cevir "Açılamadı: $($_.Exception.Message)" } }
     elseif (HavuzEngeli) { return }
@@ -958,6 +973,7 @@ $Liste.AddHandler([Windows.Controls.Primitives.ButtonBase]::ClickEvent, [Windows
 $isaretle = [Windows.RoutedEventHandler]{
     param($gonderen, $olay)
     $k = $olay.OriginalSource
+    if ($k -isnot [Windows.Controls.CheckBox]) { return }
     if ($k.DataContext -is [Satir] -and $k.DataContext.Secili -ne $k.IsChecked) { $k.DataContext.Secili = $k.IsChecked }
     Guncelle
 }
@@ -992,7 +1008,7 @@ function SahneOynat([bool]$Oynat) {
     $s = SahneAl; if ($Oynat) { $s.Film.Resume($s.Gorsel) } else { $s.Film.Pause($s.Gorsel) }
 }
 $MenuAlani.Add_SizeChanged({ SahneSec }); $Filtreler.Add_SizeChanged({ SahneSec })
-$w.Add_Activated({ Hareket }); $w.Add_Deactivated({ Hareket })
+$w.Add_Activated({ NabizAk; Hareket }); $w.Add_Deactivated({ NabizAk; Hareket })
 
 $saat = New-Object Windows.Threading.DispatcherTimer
 $saat.Interval = [TimeSpan]::FromMilliseconds(150)

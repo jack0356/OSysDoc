@@ -956,7 +956,7 @@ $Kontroller = $OzelKontroller + @(
         if (!($d = DepodaBul $p)) { $yok += $p.Ad } elseif (SurumBuyuk $d.Surum $p.Surum) { Arac 'Yeni sürüm' $p.Ad "$($p.Surum) kurulu, $($d.Surum) çıktı. winget bu kurulumu güncelleyemez; programın kendi içinden veya sitesinden güncelle." } else { $guncel++ }
     }
     Arac 'Bilgi' "Güncel programlar: $guncel" 'Depodaki son sürüm kurulu. Store uygulamalarını Microsoft Store günceller.'
-    if ($yok) { Arac 'Bilgi' "Denetlenemeyen programlar: $($yok.Count)" "winget deposunda yoklar; yeni sürümlerine kendi içlerinden veya sitelerinden bak.`n$($yok -join ', ')" } } }
+    if ($yok) { Arac 'Bilgi' "Denetlenemeyen programlar: $($yok.Count)" "winget deposunda yoklar; yeni sürümlerine kendi içlerinden veya sitelerinden bak." | Add-Member Liste $yok -PassThru } } }
 @{ Id='Sikayet'; Kategori='Ne Sorunun Var?'; Ad='Şikâyetler'; Arac=$true; Tara={
     foreach ($x in $Sikayetler) {
         $s = Sonuc 'Sor' (@($Kontroller | Where-Object { $_.Id -in $x.Idler } | ForEach-Object { Cevir $_.Ad }) -join ', ') "SikayetBak '$($x.Id)'" 'Aç' -Ad $x.Ad
@@ -1335,6 +1335,6 @@ function Invoke-Kontrol($k) {
         if ($kilit -and $x.Komut -and !$k.Sorulunca -and $k.Id -ne 'Degisim' -and ($k.Id -eq 'Ekran' -or (KilitliMi "$($x.Ad) $($x.Bulgu) $($x.Komut)"))) {
             $x.Komut = ''; $x.Tur = 'Kilitli'; $x.Toplu = $false; $x.Bulgu += ' Havuz dönemi bitene kadar kilitli; güncelleme veya değiştirme.'
         }
-        [pscustomobject]@{ Id = $k.Id; Kategori = $k.Kategori; Ad = $(if ($x.Ad) { $x.Ad } else { $k.Ad }); Derece = $x.Derece; Bulgu = $x.Bulgu; Komut = $x.Komut; Tur = $x.Tur; Toplu = $x.Toplu; Dugme = "$($x.Dugme)"; Arac = [bool]$k.Arac; Oran = [double]$x.Oran }
+        [pscustomobject]@{ Id = $k.Id; Kategori = $k.Kategori; Ad = $(if ($x.Ad) { $x.Ad } else { $k.Ad }); Derece = $x.Derece; Bulgu = $x.Bulgu; Komut = $x.Komut; Tur = $x.Tur; Toplu = $x.Toplu; Dugme = "$($x.Dugme)"; Arac = [bool]$k.Arac; Oran = [double]$x.Oran; Liste = $x.Liste }
     }
 }
