@@ -10,8 +10,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Operating System Maintenance Doctor")]
 [assembly: AssemblyCompany("OSysDoc")]
 [assembly: AssemblyCopyright("MIT License")]
-[assembly: AssemblyVersion("0.12.0.0")]
-[assembly: AssemblyFileVersion("0.12.0.0")]
+[assembly: AssemblyVersion("0.13.0.0")]
+[assembly: AssemblyFileVersion("0.13.0.0")]
 
 static class Baslatici
 {

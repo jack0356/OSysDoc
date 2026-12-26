@@ -274,7 +274,7 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
             <Button x:Name="B" Background="#34706E" Content="{Binding YDugme}" Margin="0,2" Padding="8,5" HorizontalAlignment="Stretch"/>
             <Button x:Name="G" Tag="Gizle" Content="{Binding YGizle}" Margin="0,2" Padding="8,4" FontSize="12" HorizontalAlignment="Stretch" Background="#7A5C54"/>
           </StackPanel>
-          <DataTemplate.Triggers><DataTrigger Binding="{Binding Tur}" Value=""><Setter TargetName="B" Property="Visibility" Value="Collapsed"/></DataTrigger><DataTrigger Binding="{Binding Tur}" Value="Sıradan çıkar"><Setter TargetName="B" Property="Background" Value="#56677A"/></DataTrigger><DataTrigger Binding="{Binding Tur}" Value="Aç"><Setter TargetName="B" Property="Background" Value="#3F6C8F"/></DataTrigger><DataTrigger Binding="{Binding Dugme}" Value="Kaldır"><Setter TargetName="B" Property="Background" Value="#8A4B48"/></DataTrigger><DataTrigger Binding="{Binding Dugme}" Value="Sil"><Setter TargetName="B" Property="Background" Value="#8A4B48"/></DataTrigger><DataTrigger Binding="{Binding Tur}" Value="Kilitli"><Setter TargetName="B" Property="Background" Value="#1A1A1A"/><Setter TargetName="B" Property="Foreground" Value="#C97B3D"/><Setter TargetName="B" Property="BorderBrush" Value="#C97B3D"/><Setter TargetName="B" Property="Opacity" Value="1"/><Setter TargetName="B" Property="IsEnabled" Value="False"/></DataTrigger><DataTrigger Binding="{Binding GizleYazi}" Value=""><Setter TargetName="G" Property="Visibility" Value="Collapsed"/></DataTrigger></DataTemplate.Triggers>
+          <DataTemplate.Triggers><DataTrigger Binding="{Binding Tur}" Value=""><Setter TargetName="B" Property="Visibility" Value="Collapsed"/></DataTrigger><DataTrigger Binding="{Binding Tur}" Value="Sıradan çıkar"><Setter TargetName="B" Property="Background" Value="#56677A"/></DataTrigger><DataTrigger Binding="{Binding Tur}" Value="Aç"><Setter TargetName="B" Property="Background" Value="#3F6C8F"/></DataTrigger><DataTrigger Binding="{Binding Dugme}" Value="Kaldır"><Setter TargetName="B" Property="Background" Value="#8A4B48"/></DataTrigger><DataTrigger Binding="{Binding Dugme}" Value="Sil"><Setter TargetName="B" Property="Background" Value="#8A4B48"/></DataTrigger><DataTrigger Binding="{Binding Tur}" Value="Kilitli"><Setter TargetName="B" Property="Background" Value="#1A1A1A"/><Setter TargetName="B" Property="Foreground" Value="#C97B3D"/><Setter TargetName="B" Property="BorderBrush" Value="#C97B3D"/><Setter TargetName="B" Property="Opacity" Value="1"/><Setter TargetName="B" Property="IsEnabled" Value="False"/></DataTrigger><DataTrigger Binding="{Binding GizleYazi}" Value=""><Setter TargetName="G" Property="Visibility" Value="Collapsed"/></DataTrigger><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding Gizli}" Value="True"/><Condition Binding="{Binding Tur}" Value="Onar"/></MultiDataTrigger.Conditions><Setter TargetName="B" Property="Visibility" Value="Collapsed"/></MultiDataTrigger></DataTemplate.Triggers>
         </DataTemplate></GridViewColumn.CellTemplate></GridViewColumn>
       </GridView></ListView.View>
       </ListView>
@@ -339,22 +339,25 @@ $Agirlik = @{ 'Bilinmiyor' = 0; 'Orta' = 1; 'Kötü' = 2 }
 function Sade([string]$b) { $b -replace '[\d.,]+', '#' }
 # Yoksayilan disk ve donanim hatasi, sayisi artinca da yeniden gorunur. Eskiler 30 gunluk pencereden ciktikca saklanan sayi duser.
 function HataSayisi($s) { if ($s.Id -in 'DiskOlay','Whea' -and $s.Derece -ne 'Bilinmiyor') { if ($s.Bulgu -match 'günde (\d+)') { [int]$Matches[1] } else { 0 } } }
+# Guncellemede satirin adi surumle degisir; yoksayilan program winget kimliginden, o yoksa adinin sayisiz halinden taninir.
+function GizliAdi($s) { if ($s.Id -ne 'ProgGuncel') { $s.Ad } elseif ($s.Komut -match "ProgramGuncelle '(.+?)'") { $Matches[1] } else { Sade $s.Ad } }
 function GizliIsaretle($s) {
     $n = HataSayisi $s
     foreach ($g in $script:gizliler | Where-Object { $null -ne $n -and $_.Id -eq $s.Id -and $_.Ad -eq $s.Ad -and ($null -eq $_.Sayi -or $n -lt $_.Sayi) }) {
         $g | Add-Member Sayi $n -Force; ConvertTo-Json -InputObject @($script:gizliler) | Set-Content $GizliDosyasi -Encoding UTF8
     }
-    if ($s.Arac -or $s.Derece -eq 'İyi') { $s.GizleYazi = ''; return }
-    $s.Gizli = [bool]($script:gizliler | Where-Object { $_.Id -eq $s.Id -and $_.Ad -eq $s.Ad -and $_.Bulgu -eq (Sade $s.Bulgu) -and $Agirlik[$_.Derece] -ge $Agirlik[$s.Derece] -and ($null -eq $n -or $n -le $_.Sayi) })
+    if (($s.Arac -and ($s.Derece -ne 'Yeni sürüm' -or $s.Tur -eq 'Kilitli')) -or $s.Derece -eq 'İyi') { $s.GizleYazi = ''; return }
+    $s.Gizli = [bool]($script:gizliler | Where-Object { $_.Id -eq $s.Id -and $_.Ad -eq (GizliAdi $s) -and $_.Bulgu -eq (Sade $s.Bulgu) -and $Agirlik[$_.Derece] -ge $Agirlik[$s.Derece] -and ($null -eq $n -or $n -le $_.Sayi) })
     $s.GizleYazi = if ($s.Gizli) { 'Geri al' } else { 'Yoksay' }; $s.YGizle = Cevir $s.GizleYazi
 }
 function GizliDegistir($s) {
-    $kalan = @($script:gizliler | Where-Object { !($_.Id -eq $s.Id -and $_.Ad -eq $s.Ad) })
-    if (!$s.Gizli) { $kalan += [pscustomobject]@{ Id = $s.Id; Ad = $s.Ad; Derece = $s.Derece; Bulgu = Sade $s.Bulgu; Sayi = HataSayisi $s } }
+    $kalan = @($script:gizliler | Where-Object { !($_.Id -eq $s.Id -and $_.Ad -eq (GizliAdi $s)) })
+    if (!$s.Gizli) { $kalan += [pscustomobject]@{ Id = $s.Id; Ad = GizliAdi $s; Derece = $s.Derece; Bulgu = Sade $s.Bulgu; Sayi = HataSayisi $s } }
     ConvertTo-Json -InputObject $kalan | Set-Content $GizliDosyasi -Encoding UTF8
     $script:gizliler = $kalan
     GizliIsaretle $s
-    $Durum.Text = Cevir $(if ($s.Gizli) { "Yoksayılıyor: $($s.Ad). Durum değişirse yeniden görünür." } else { "Yeniden listede: $($s.Ad)" })
+    if ($s.Arac) { SiraVer $s; [void]$satirlar.Remove($s); $yer = 0; while ($yer -lt $satirlar.Count -and $satirlar[$yer].Sira -le $s.Sira) { $yer++ }; $satirlar.Insert($yer, $s) }
+    $Durum.Text = Cevir $(if ($s.Gizli -and $s.Arac) { "Yoksayılıyor: $($s.Ad). Geri almak için sayfanın en altına bak." } elseif ($s.Gizli) { "Yoksayılıyor: $($s.Ad). Durum değişirse yeniden görünür." } else { "Yeniden listede: $($s.Ad)" })
     $gorunum.Refresh(); Guncelle; NabizCiz; RaporYaz
 }
 $script:secim = 'Tümü'
@@ -400,10 +403,10 @@ function AramaSade([string]$m) { ($m -creplace '[ıİ]', 'i').ToLowerInvariant()
 $script:aranan = ''
 function Gorunur($x) {
     if (SikayetAcik) { return $x.Id -in $script:sikayet.Idler -and !$x.Gizli }
+    if ($script:secim -eq 'Görmezden gelinen') { return $x.Gizli }
+    if ($x.Gizli -and !$x.Arac) { return $false }   # yoksayilan guncelleme kendi sayfasinin altinda durur
     if ($AracMenusu[$script:secim]) { return $x.Arac -and $x.Kategori -like $AracMenusu[$script:secim] -and (!$script:aranan -or (AramaSade "$($x.YAd) $($x.YBulgu) $($x.Liste)").Contains($script:aranan)) }
     if ($x.Arac) { return $false }
-    if ($script:secim -eq 'Görmezden gelinen') { return $x.Gizli }
-    if ($x.Gizli) { return $false }
     switch ($script:secim) { 'Tümü' { $true } 'Sorunlular' { $x.Derece -ne 'İyi' } 'Kilitli' { $x.Tur -eq 'Kilitli' } 'Sürücüler' { $x.Kategori -like 'Sürücü*' } 'Temizlik' { $x.Kategori -like 'Temizlik*' } default { $x.Derece -eq $script:secim } }
 }
 $gorunum.Filter = [Predicate[object]]{ param($x) Gorunur $x }
@@ -441,12 +444,12 @@ function Guncelle {
     $HepsiniSec.Content = Cevir $(if (SikayetAcik) { 'Başka Sorun Seç' } elseif ($secilebilir.Secili -contains $false) { 'Hepsini Seç' } else { 'Seçimi Kaldır' })
     $HepsiniSec.IsEnabled = !$taraniyor
     $Baslik.Text = Cevir $(if ($script:onarim) { 'Onarım sürüyor' } elseif (SikayetAcik) { $script:sikayet.Ad } elseif (!$tumu -and (TaranmaDurumu $script:secim) -eq 'suruyor') { "$(Goster $script:secim) taranıyor" } elseif ($tumu -and $taraniyor) { 'Tarama sürüyor' }
-        elseif (!$tumu) { "$(Goster $script:secim) ($($gorunen.Count))" }
+        elseif (!$tumu) { "$(Goster $script:secim) ($(@($gorunen | Where-Object { !$_.Gizli -or $script:secim -eq 'Görmezden gelinen' }).Count))" }
         elseif ($n = @($satirlar | Where-Object { !$_.Gizli -and $_.Derece -eq 'Kötü' }).Count) { "$n acil sorun var" }
         elseif ($n = @($satirlar | Where-Object { !$_.Gizli -and $_.Derece -eq 'Orta' }).Count) { "$n konu dikkat istiyor" }
         else { 'Her şey yolunda' })
     if ($satirlar.Count) {
-        $s = @{}; foreach ($x in $satirlar) { if ($x.Arac) { $s[$x.Kategori.Split(':')[0]]++ } elseif ($x.Gizli) { $s['Görmezden gelinen']++ } else { $s[$x.Derece]++; $s['Tümü']++; if ($x.Derece -ne 'İyi') { $s['Sorunlular']++ }; if ($x.Tur -eq 'Kilitli') { $s['Kilitli']++ }; if ($x.Kategori -like 'Sürücü*') { $s['Sürücüler']++ }; if ($x.Kategori -like 'Temizlik*') { $s['Temizlik']++ } } }
+        $s = @{}; foreach ($x in $satirlar) { if ($x.Gizli) { $s['Görmezden gelinen']++ } elseif ($x.Arac) { $s[$x.Kategori.Split(':')[0]]++ } else { $s[$x.Derece]++; $s['Tümü']++; if ($x.Derece -ne 'İyi') { $s['Sorunlular']++ }; if ($x.Tur -eq 'Kilitli') { $s['Kilitli']++ }; if ($x.Kategori -like 'Sürücü*') { $s['Sürücüler']++ }; if ($x.Kategori -like 'Temizlik*') { $s['Temizlik']++ } } }
         # Henuz taranmamis menude 0 yerine bosluk, taranirken uc nokta gorunur.
         $Bekleyen = @{}; foreach ($m in 'Sürücüler','Temizlik','Disk','Bellek','Programlar','Başlangıç','Gizlilik','Geri Al','Güncellemeler','Donanım','Güvenlik Duvarı','Ne Değişti?') { $h = TaranmaDurumu $m; if ($h -ne 'bitti') { $Bekleyen[$m] = $h } }
         $Gruplar[0].Bas.Content.Children[2].Text = Cevir $(if ($s['Kötü']) { "$($s['Kötü']) acil" } else { '' })
@@ -472,10 +475,10 @@ function SekmeAttir($Oge) {
     $Oge.RenderTransformOrigin = '0.5,0.5'; $Oge.RenderTransform = New-Object Windows.Media.ScaleTransform
     foreach ($o in $OlcekX, $OlcekY) { $Oge.RenderTransform.BeginAnimation($o, $a) }
 }
-# Pencere arkadayken hareketler durur; onarim surerken durmaz, cunku konsol one gecince pencere arkada sayilir.
+# Hareketler yalniz pencere simge durumuna kucultulunce durur. Odak olcu alinmaz: onay kutusu ve konsol odagi alinca hareket donuyordu.
 $script:hareketli = $false; $script:atan = $null
 function Hareket {
-    $c = [bool]($w.IsActive -or $script:onarim -or $script:sira.Count)
+    $c = $w.WindowState -ne 'Minimized'
     if ($c -ne $script:hareketli) { $script:hareketli = $c; SahneOynat $c }
     # Saglik'ta gizli Tümü seciliyken grubun basligi atar.
     $sec = if ($c -and $Animasyon) { $MenuOgeleri | Where-Object IsChecked | Select-Object -First 1 }; if ($sec -and $sec -eq $Serit.Children[0]) { $sec = $Gruplar[0].Bas }
@@ -506,11 +509,11 @@ function NabizCiz {
     NabizAk
     if (!$script:akan) { if ($script:tarama.Count) { $Benek.Visibility = 'Visible'; Canlandir $Benek ([Windows.Controls.Canvas]::LeftProperty) ([Math]::Max(0, $x0 - 4)) 200 } else { $Benek.Visibility = 'Hidden' } }
 }
-# Cizgi tamamlaninca top onu cizerek gezer, arkasinda kalan iz soner. Pencere arkadayken durur ve cizginin tamami gorunur.
+# Cizgi tamamlaninca top onu cizerek gezer, arkasinda kalan iz soner. Pencere simge durumundayken durur.
 $script:nabizSayisi = 0; $script:nabizNoktalari = @(); $script:akan = ''; $NabizIzi = 420
 function NabizAk {
     $en = $Nabiz.ActualWidth; $sol = [Windows.Controls.Canvas]::LeftProperty; $ust = [Windows.Controls.Canvas]::TopProperty
-    $yeni = if ($Animasyon -and $en -and $script:nabizSayisi -and ($script:onarim -or $script:sira.Count -or ($w.IsActive -and $script:tarama.Dolu -notcontains $false))) { "$($script:nabizNoktalari | ForEach-Object { $_ })" } else { '' }
+    $yeni = if ($Animasyon -and $en -and $script:nabizSayisi -and $w.WindowState -ne 'Minimized' -and ($script:onarim -or $script:sira.Count -or $script:tarama.Dolu -notcontains $false)) { "$($script:nabizNoktalari | ForEach-Object { $_ })" } else { '' }
     if ($yeni -eq $script:akan) { return }
     $script:akan = $yeni
     if (!$yeni) { $Nabiz.OpacityMask = $null; $Benek.Visibility = 'Hidden'; foreach ($o in $sol, $ust) { $Benek.BeginAnimation($o, $null) }; Canlandir $Nabiz $Saydamlik 1 500 0; return }
@@ -641,13 +644,16 @@ function TaramaBaslat([string[]]$Idler, $Sonra) {
 }
 # Ayni kontrolun eski satirlarinin yerine yenilerini koyar. Once Acil, sonra Dikkat, Bilinmiyor ve en altta Saglam durur; ayni derecede kontrol sirasi gecerlidir.
 $DereceSirasi = @{ 'Kötü' = 0; 'Orta' = 1; 'Bilinmiyor' = 2; 'İyi' = 4 }   # araclar 3
+function SiraVer($o) {
+    $d = if (!$o.Arac -and $DereceSirasi.ContainsKey($o.Derece)) { $DereceSirasi[$o.Derece] } else { 3 }; $o.Sira = $d * 1000 + $KontrolSirasi[$o.Id]
+    if ($o.Arac -and $o.Gizli) { $o.Sira += 500; $o.Grup = 'Yoksayılan güncellemeler'; $o.YGrup = Cevir $o.Grup } elseif ($o.Arac) { $o.Grup = $o.Kategori; $o.YGrup = $o.YKategori } else { $o.Grup = $o.Derece; $o.YGrup = Goster $o.Derece }
+}
 function SatirKoy([string]$Id, $Yeni) {
     $isaretli = @($satirlar | Where-Object { $_.Id -eq $Id -and $_.Secili } | ForEach-Object { Anahtar $_ })
     for ($i = $satirlar.Count - 1; $i -ge 0; $i--) { if ($satirlar[$i].Id -eq $Id) { $satirlar.RemoveAt($i) } }
     $onceki = -1
     foreach ($y in $Yeni) { $o = [Satir]::new(); foreach ($p in $y.PSObject.Properties) { $o.($p.Name) = $p.Value }; $o.Eylem = $o.Dugme; if (!$o.Eylem) { $o.Dugme = $o.Tur }; if ($o.Oran) { $o.Eylem = 'oran' }; GizliIsaretle $o; $o.YAd = Cevir $o.Ad; $o.YBulgu = Cevir $o.Bulgu; $o.YKategori = Cevir $o.Kategori; $o.YDerece = Cevir $o.Derece; $o.YDugme = Cevir $o.Dugme
-        $d = if (!$o.Arac -and $DereceSirasi.ContainsKey($o.Derece)) { $DereceSirasi[$o.Derece] } else { 3 }; $o.Sira = $d * 1000 + $KontrolSirasi[$Id]
-        if ($o.Arac) { $o.Grup = $o.Kategori; $o.YGrup = $o.YKategori } else { $o.Grup = $o.Derece; $o.YGrup = Goster $o.Derece }
+        SiraVer $o
         if ($o.Sira -ne $onceki) { $yer = 0; $onceki = $o.Sira }; while ($yer -lt $satirlar.Count -and $satirlar[$yer].Sira -le $o.Sira) { $yer++ }
         $o.Secili = $o.Komut -and (Anahtar $o) -in $isaretli; $satirlar.Insert($yer++, $o) }
 }
@@ -1008,7 +1014,7 @@ function SahneOynat([bool]$Oynat) {
     $s = SahneAl; if ($Oynat) { $s.Film.Resume($s.Gorsel) } else { $s.Film.Pause($s.Gorsel) }
 }
 $MenuAlani.Add_SizeChanged({ SahneSec }); $Filtreler.Add_SizeChanged({ SahneSec })
-$w.Add_Activated({ NabizAk; Hareket }); $w.Add_Deactivated({ NabizAk; Hareket })
+$w.Add_StateChanged({ NabizAk; Hareket })
 
 $saat = New-Object Windows.Threading.DispatcherTimer
 $saat.Interval = [TimeSpan]::FromMilliseconds(150)
