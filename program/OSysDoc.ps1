@@ -238,6 +238,7 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
         $(MenuOgesi 'Kötü' E783 '#A3403C' '#D24A44' -Yan 4)
         $(MenuOgesi 'Orta' E7BA '#C97B3D' '#F0923F' '#1E1E1E' -Yan 4)
         $(MenuOgesi 'Bilinmiyor' E9CE '#C2A83E' '#E6C63F' '#1E1E1E' -Yan 4)
+        $(MenuOgesi 'Ne Değişti?' E81C '#6B5A45' '#B08A4E' -Yan 4)
         $(MenuOgesi 'İyi' E73E '#4C7A50' '#3F9A4A' -Yan 4)
         $(MenuOgesi 'Yoksayılanlar' ED1A '#7A5C54' '#9C6A5C' -Yan 4)
         $(MenuOgesi 'Bilgi' E946 '#4F7480' '#3F9DB4' -Yan 4)
@@ -421,9 +422,9 @@ function SikayetKapat { $script:sikayet = $null; TaramaYazisi; Sutunlar; SekmeKu
 function AramaSade([string]$m) { ($m -creplace '[ıİ]', 'i').ToLowerInvariant() }
 $script:aranan = ''
 # Birden cok basligi olan sayfada her baslik bir sekmedir. Derece sekmesi yalniz satiri varsa gorunur; tek derece kalirsa sekme yoktur.
-$DereceSekmeleri = 'Kötü','Orta','Bilinmiyor','İyi'
+$DereceSekmeleri = 'Kötü','Orta','Bilinmiyor','Ne Değişti?','İyi'   # Ne Değişti?: iki sikayette derecesi olmayan degisiklik kayitlari
 $Sekmeler = @{ 'Disk' = 'Klasörler','Dosyalar','Kopyalar','Yoksayılanlar'; 'Programlar' = 'Kurulu programlar','Store uygulamaları','Paylaşılan parçalar'; 'Güncellemeler' = 'Sistem','Kullanıcı','Yoksayılanlar','Bilgi'; 'Sürücüler' = $DereceSekmeleri; 'Temizlik' = $DereceSekmeleri }
-$SekmeKontrolu = @{ 'Klasörler' = 'DiskKlasor'; 'Dosyalar' = 'DiskDosya'; 'Kopyalar' = 'Kopya'; 'Kurulu programlar' = 'Programlar'; 'Store uygulamaları' = 'Magaza'; 'Paylaşılan parçalar' = 'Parcalar'; 'Sistem' = 'ProgGuncel'; 'Kullanıcı' = 'ProgGuncel'; 'Bilgi' = 'ProgGuncel' }
+$SekmeKontrolu = @{ 'Klasörler' = 'DiskKlasor'; 'Dosyalar' = 'DiskDosya'; 'Kopyalar' = 'Kopya'; 'Kurulu programlar' = 'Programlar'; 'Store uygulamaları' = 'Magaza'; 'Paylaşılan parçalar' = 'Parcalar'; 'Sistem' = 'ProgGuncel'; 'Kullanıcı' = 'ProgGuncel'; 'Bilgi' = 'ProgGuncel'; 'Ne Değişti?' = 'Degisim' }
 $script:sekme = ''; $script:secilenSekme = ''; $script:sayfa = @(); $script:sekmeKuruluyor = $false   # sekme: acik olan. secilenSekme: kullanicinin bu sayfada bastigi. sayfa: butun sekmelerin satirlari
 # Guncellemelerde Sistem: baska programlarin kullandigi ortak parcalar (Visual C++, .NET ...). Bilgi: guncellemesi olmayan satirlar.
 function GuncelTuru($x) { if ($x.Derece -notin 'Yeni sürüm','Eski kayıt') { 'Bilgi' } elseif ($x.Ad -match $PaylasilanDesen) { 'Sistem' } else { 'Kullanıcı' } }
