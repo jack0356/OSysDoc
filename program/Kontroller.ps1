@@ -2,7 +2,7 @@
 # Tarama bloklari hicbir seyi degistirmez; yalnizca okur. Degisiklik sadece Komut metni calistirilinca olur.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$Surum = '0.14.1'   # kurulum\OSysDoc.iss ve baslatici.cs ile ayni olmali
+$Surum = '0.15.0'   # kurulum\OSysDoc.iss ve baslatici.cs ile ayni olmali
 $KayitKlasoru = Join-Path $PSScriptRoot 'Kayitlar'
 $OnarimDosyasi = Join-Path $KayitKlasoru 'onarimlar.json'
 $YoneticiMi = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -932,7 +932,7 @@ $Kontroller = $OzelKontroller + @(
                 if (!$exe -or $exe.StartsWith("$env:windir\", 'OrdinalIgnoreCase') -or !(Test-Path -LiteralPath $exe.Substring(0, 3)) -or (Test-Path -LiteralPath $exe) -or ($konum -and (Test-Path -LiteralPath $konum))) { continue }
                 $ad = if ($a.GetValue('DisplayName')) { $a.GetValue('DisplayName') } else { $a.PSChildName }
                 $yedek = Join-Path $KayitKlasoru ("yedek-{0:yyyyMMdd-HHmmss}-{1}.reg" -f (Get-Date), [guid]::NewGuid().ToString('N').Substring(0, 6))
-                $sorun++; Sonuc 'Orta' "Program silinmiş, kaydı kalmış: $exe. Önce yedeği alınır." "reg export $(Tirnak $a.Name) $(Tirnak $yedek) /y; if (`$LASTEXITCODE -eq 0) { Remove-Item -LiteralPath $(Tirnak "Registry::$($a.Name)") -Recurse }" -Ad "Artık kayıt: $ad"
+                $sorun++; Sonuc 'İyi' "Program silinmiş, kaydı kalmış: $exe. Zararı yoktur, silmek bilgisayarı hızlandırmaz. Önce yedeği alınır." "reg export $(Tirnak $a.Name) $(Tirnak $yedek) /y; if (`$LASTEXITCODE -eq 0) { Remove-Item -LiteralPath $(Tirnak "Registry::$($a.Name)") -Recurse }" -Ad "Artık kayıt: $ad"
             }
         }
     }

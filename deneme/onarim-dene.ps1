@@ -42,12 +42,12 @@ function Dene([string]$Ad, [string]$Id, [string]$Satir, [scriptblock]$Boz, [scri
     $sonuc = 'GECTI'; $not = @()
     try {
         & $Boz | Out-Null
-        $once = Tara $Id; $hedef = @($once | Where-Object { $_.Derece -ne 'İyi' -and $_.Komut -and $_.Tur -eq 'Onar' -and $_.Ad -match $Satir })
+        $once = Tara $Id; $hedef = @($once | Where-Object { $_.Komut -and $_.Tur -eq 'Onar' -and $_.Ad -match $Satir })
         if (!$hedef) { $sonuc = 'BULUNMADI'; $not += Ozet $once }
         else {
             foreach ($h in $hedef) { $not += Calistir $Id $h.Komut $Dk }
             Start-Sleep 1
-            $kalan = @(Tara $Id | Where-Object { $_.Derece -ne 'İyi' -and $_.Ad -match $Satir })
+            $kalan = @(Tara $Id | Where-Object { ($_.Derece -ne 'İyi' -or $_.Komut) -and $_.Ad -match $Satir })
             $o = OnarimSonucu $Id $kalan[0].Ad $hedef[0].Komut $script:kayit ([bool]$kalan) $false
             if ($kalan) { $sonuc = 'KALDI'; $not += "hala: $(Ozet $kalan)", "program: $($o.Durum). $($o.Sebep) $($o.Oneri)" }
             elseif ($o.Durum -ne 'Düzeldi') { $sonuc = 'KALDI'; $not += "program yanlis bildirdi: $($o.Durum)" }

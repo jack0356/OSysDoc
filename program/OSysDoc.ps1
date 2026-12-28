@@ -26,8 +26,20 @@ class Satir {
 # Ekranda ve raporda gorunen derece adlari. Program icinde ve kayitlarda İyi/Orta/Kötü kalir.
 $Etiket = @{ 'İyi' = 'Sağlam'; 'Orta' = 'Dikkat'; 'Kötü' = 'Acil'; 'Görmezden gelinen' = 'Yoksayılan' }
 function Goster([string]$d) { Cevir $(if ($Etiket[$d]) { $Etiket[$d] } else { $d }) }
-# Pencere metnindeki sabit yazilari cevirir.
+# Renkler koyu temaya gore yazilir; acik temada asagidaki karsiliklari kullanilir. Listede olmayan renk iki temada da aynidir.
+$TemaDosyasi = Join-Path $KayitKlasoru 'tema.txt'
+$AcikMi = (Test-Path $TemaDosyasi) -and (Get-Content $TemaDosyasi -TotalCount 1) -eq 'acik'
+$AcikRenk = @{
+    '#2B2D30' = '#F3F5F7'; '#232528' = '#E7EBEE'; '#323539' = '#FFFFFF'; '#33363A' = '#FFFFFF'; '#2E3135' = '#DBE1E6'; '#3A3E43' = '#FFFFFF'; '#1D1F22' = '#D5DBE0'   # zeminler
+    '#3D4147' = '#DEE4E9'; '#454A50' = '#DEE4E9'; '#4A4E54' = '#C5CCD3'; '#565B61' = '#C5CCD3'; '#55595F' = '#D5DBE0'; '#6A6F76' = '#A9B2BA'; '#8A9098' = '#7A838C'   # dugmeler, cizgiler
+    '#E8E8E8' = '#1F2328'; '#F0F0F0' = '#1F2328'; '#C9CDD2' = '#3C434A'; '#B9BEC4' = '#4A525A'; '#9AA0A7' = '#5C656E'; '#8F959C' = '#5C656E'; '#A9C1DC' = '#285B80'   # yazilar
+    '#FEFEFE' = '#000000'; '#F8F8F8' = '#3C434A'; '#FF8A9098' = '#FF7A838C'; '#FFFFFFFF' = '#FF26759B'; '#FF3E4247' = '#FFEDF1F4'; '#00454A50' = '#00EDF1F4'
+    '#F08A84' = '#B3322C'; '#F0923F' = '#B85A0C'; '#6DBB75' = '#2F7D3A'; '#E0C04A' = '#836A0C'; '#C97B3D' = '#D98A4B'; '#C2A83E' = '#D9BE4E'
+}
+function Renk([string]$k) { if ($AcikMi -and $AcikRenk[$k]) { $AcikRenk[$k] } else { $k } }
+# Pencere metnindeki renkleri temaya, sabit yazilari dile cevirir.
 function XamlCevir([string]$x) {
+    if ($AcikMi) { $x = [regex]::Replace($x, '#([0-9A-Fa-f]{8}|[0-9A-Fa-f]{6})\b', { param($e) Renk $e.Value }) }
     if ($Dil -eq 'tr') { return $x }
     [regex]::Replace($x, '(?<= (?:Text|Content|ToolTip|Header|Title|AutomationProperties\.Name)=")[^"{&]+(?=")', { param($e) [Security.SecurityElement]::Escape((Cevir $e.Value)) })
 }
@@ -41,10 +53,13 @@ function Gecis([string]$Hedef, [string]$Ozellik, [string]$Deger, [string]$Tip = 
 function Tetik([string]$Kosul, [string]$Hedef, [string]$Ozellik, [string]$Acik, [string]$Kapali, [string]$Tip = 'Double') {
     "<Trigger Property='$Kosul' Value='True'><Trigger.EnterActions>$(Gecis $Hedef $Ozellik $Acik $Tip)</Trigger.EnterActions><Trigger.ExitActions>$(Gecis $Hedef $Ozellik $Kapali $Tip)</Trigger.ExitActions></Trigger>"
 }
-# Canli: seciliyken dugmenin rengi. Hale: cevresindeki hafif parlama.
-function MenuOgesi([string]$Ad, [string]$Simge, [string]$Renk, [string]$Canli, [string]$Yazi = 'White', [int]$Ust = 0, [string]$Cerceve = 'Transparent', [string]$Hale = $Canli, [int]$Yan = 0) {
-    "<RadioButton Tag='$Ad' DataContext='$Canli' Uid='$Hale' Background='$Renk' Foreground='$Yazi' BorderBrush='$Cerceve' Margin='$Yan,$Ust,$Yan,6'><DockPanel><TextBlock Text='&#x$Simge;' FontFamily='{StaticResource Simge}' FontSize='16' Width='28' VerticalAlignment='Center'/><TextBlock DockPanel.Dock='Right' VerticalAlignment='Center'/><TextBlock Text='$([Security.SecurityElement]::Escape((Goster $Ad)))' VerticalAlignment='Center'/></DockPanel></RadioButton>"
+# Zemin: secili degilken. Canli: seciliyken. SimgeRengi: yalniz derecelerde, secili degilken simgenin rengi.
+function MenuOgesi([string]$Ad, [string]$Simge, [string]$Canli = '#26759B', [string]$SimgeRengi, [string]$Zemin = 'Transparent', [int]$Yan = 0) {
+    $s = if ($SimgeRengi) { "<TextBlock.Style><Style TargetType='TextBlock'><Setter Property='Foreground' Value='$SimgeRengi'/><Style.Triggers><DataTrigger Binding='{Binding IsChecked, RelativeSource={RelativeSource AncestorType=RadioButton}}' Value='True'><Setter Property='Foreground' Value='White'/></DataTrigger></Style.Triggers></Style></TextBlock.Style>" }
+    "<RadioButton Tag='$Ad' DataContext='$Canli' Background='$Zemin' Margin='$Yan,0,$Yan,$(if ($Yan) { 6 } else { 3 })'><DockPanel><TextBlock Text='&#x$Simge;' FontFamily='{StaticResource Simge}' FontSize='16' Width='28' VerticalAlignment='Center'>$s</TextBlock><TextBlock DockPanel.Dock='Right' VerticalAlignment='Center'/><TextBlock Text='$([Security.SecurityElement]::Escape((Goster $Ad)))' VerticalAlignment='Center'/></DockPanel></RadioButton>"
 }
+# Listenin ustundeki sekme.
+function SekmeOgesi([string]$Ad, [string]$Simge, [string]$Canli = '#26759B', [string]$SimgeRengi) { MenuOgesi $Ad $Simge $Canli $SimgeRengi '#3D4147' 4 }
 # Menu grubu basligi; altindaki panel acilip kapanir. Sagdaki yazi kapaliyken de acil sayisini gosterir.
 function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
     "<Button Tag='grup' AutomationProperties.Name='$(Cevir "$Ad grubu")' Margin='0,0,0,2' Style='{StaticResource Grup}'><DockPanel><TextBlock Text='&#x$Simge;' FontFamily='{StaticResource Simge}' FontSize='15' Width='27' VerticalAlignment='Center'/><TextBlock DockPanel.Dock='Right' Text='$(if (!$Altsiz) { '&#xE76C;' })' FontFamily='{StaticResource Simge}' FontSize='11' VerticalAlignment='Center' Margin='8,0,0,0'/><TextBlock DockPanel.Dock='Right' FontSize='12' Foreground='#F08A84' VerticalAlignment='Center'/><TextBlock Text='$(Cevir $Ad)' VerticalAlignment='Center'/></DockPanel></Button>"
@@ -55,25 +70,20 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
         Background="#2B2D30" Foreground="#E8E8E8" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13">
   <Window.Resources>
     <FontFamily x:Key="Simge">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
-    <LinearGradientBrush x:Key="Kabarik" StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#3CFFFFFF" Offset="0"/><GradientStop Color="#10FFFFFF" Offset="0.45"/><GradientStop Color="#00000000" Offset="0.55"/><GradientStop Color="#38000000" Offset="1"/></LinearGradientBrush>
     <Style TargetType="Button">
-      <Setter Property="Padding" Value="14,9"/><Setter Property="Background" Value="#4A4E54"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Foreground" Value="#F0F0F0"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Padding" Value="14,9"/><Setter Property="Background" Value="#3D4147"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Foreground" Value="#F0F0F0"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
         <Grid>
-         <Border CornerRadius="7" Margin="0,3,0,0" Background="{TemplateBinding Background}"/><Border CornerRadius="7" Margin="0,3,0,0" Background="#8C000000"/>
-         <Grid x:Name="Tas" Margin="0,0,0,3"><Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
-          <Border CornerRadius="7" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}"/>
-          <Border CornerRadius="7" BorderThickness="0,1,0,0" BorderBrush="#55FFFFFF" Background="{StaticResource Kabarik}"/>
-          <Border x:Name="Isik" CornerRadius="7" Background="White" Opacity="0"/>
+          <Border CornerRadius="6" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}"/>
+          <Border x:Name="Isik" CornerRadius="6" Background="#FEFEFE" Opacity="0"/>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}">
             <TextBlock x:Name="Resim" Text="{TemplateBinding Uid}" FontFamily="{StaticResource Simge}" FontSize="15" Margin="0,0,9,0" VerticalAlignment="Center"/><ContentPresenter VerticalAlignment="Center"/>
           </StackPanel>
-         </Grid>
         </Grid>
         <ControlTemplate.Triggers>
           <Trigger Property="Uid" Value=""><Setter TargetName="Resim" Property="Visibility" Value="Collapsed"/></Trigger>
-          $(Tetik IsMouseOver Isik Opacity 0.16 0)
-          $(Tetik IsPressed Tas '(UIElement.RenderTransform).(TranslateTransform.Y)' 3 0)
+          $(Tetik IsMouseOver Isik Opacity 0.10 0)
+          $(Tetik IsPressed Isik Opacity 0.22 0.10)
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
       <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger></Style.Triggers>
     </Style>
@@ -81,40 +91,33 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
       <Setter Property="Background" Value="#2E3135"/>
       <Setter Property="FontSize" Value="15"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#C9CDD2"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Grid><Border CornerRadius="7" Background="{TemplateBinding Background}"/><Border x:Name="Isik" CornerRadius="7" Background="White" Opacity="0"/><ContentPresenter Margin="12,10,12,10"/></Grid>
+        <Grid><Border CornerRadius="7" Background="{TemplateBinding Background}"/><Border x:Name="Isik" CornerRadius="7" Background="#FEFEFE" Opacity="0"/><ContentPresenter Margin="12,10,12,10"/></Grid>
         <ControlTemplate.Triggers>$(Tetik IsMouseOver Isik Opacity 0.08 0)</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key="ListeAc" TargetType="ToggleButton">
       <Setter Property="Cursor" Value="Hand"/><Setter Property="HorizontalAlignment" Value="Left"/><Setter Property="Margin" Value="0,7,0,2"/><Setter Property="Foreground" Value="#A9C1DC"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
-        <Border x:Name="Zemin" CornerRadius="6" Background="#3D4A58" Padding="10,4"><StackPanel Orientation="Horizontal">
+        <Border x:Name="Zemin" CornerRadius="6" Background="#3D4147" Padding="10,4"><StackPanel Orientation="Horizontal">
           <TextBlock x:Name="Ok" Text="&#xE76C;" FontFamily="{StaticResource Simge}" FontSize="10" Margin="0,0,8,0" VerticalAlignment="Center"/><TextBlock x:Name="Yazi" Text="Listeyi göster" FontSize="12"/></StackPanel></Border>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Zemin" Property="Background" Value="#4A5B6D"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Zemin" Property="Background" Value="#565B61"/></Trigger>
           <Trigger Property="IsChecked" Value="True"><Setter TargetName="Ok" Property="Text" Value="&#xE70D;"/><Setter TargetName="Yazi" Property="Text" Value="$(Cevir 'Listeyi gizle')"/></Trigger>
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style TargetType="RadioButton">
-      <Setter Property="GroupName" Value="Derece"/><Setter Property="Padding" Value="14,9,16,9"/><Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="GroupName" Value="Derece"/><Setter Property="Foreground" Value="#C9CDD2"/><Setter Property="Padding" Value="14,9,16,9"/><Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
         <Grid>
-          <Border x:Name="Hale" CornerRadius="9" Margin="-2,0" Background="{Binding Uid, RelativeSource={RelativeSource TemplatedParent}}" Opacity="0"><Border.Effect><BlurEffect Radius="16"/></Border.Effect></Border>
-          <Border CornerRadius="7" Margin="0,3,0,0" Background="{TemplateBinding Background}"/><Border CornerRadius="7" Margin="0,3,0,0" Background="#8C000000"/>
-          <Grid x:Name="Tas" Margin="0,0,0,3"><Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
-            <Border CornerRadius="7" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}"/>
-            <Border x:Name="Canli" CornerRadius="7" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}" Background="{Binding DataContext, RelativeSource={RelativeSource TemplatedParent}}" Opacity="0"/>
-            <Border CornerRadius="7" BorderThickness="0,1,0,0" BorderBrush="#55FFFFFF" Background="{StaticResource Kabarik}"/>
-            <Border x:Name="Isik" CornerRadius="7" Background="White" Opacity="0"/>
-            <ContentPresenter x:Name="Ic" Margin="{TemplateBinding Padding}" Opacity="0.8"/>
-          </Grid>
+          <Border CornerRadius="6" Background="{TemplateBinding Background}"/>
+          <Border x:Name="Canli" CornerRadius="6" Background="{Binding DataContext, RelativeSource={RelativeSource TemplatedParent}}" Opacity="0"/>
+          <Border x:Name="Isik" CornerRadius="6" Background="#FEFEFE" Opacity="0"/>
+          <ContentPresenter Margin="{TemplateBinding Padding}"/>
         </Grid>
         <ControlTemplate.Triggers>
-          $(Tetik IsMouseOver Isik Opacity 0.12 0)
-          $(Tetik IsPressed Tas '(UIElement.RenderTransform).(TranslateTransform.Y)' 3 0)
+          $(Tetik IsMouseOver Isik Opacity 0.08 0)
           $(Tetik IsChecked Canli Opacity 1 0)
-          $(Tetik IsChecked Hale Opacity 0.6 0)
-          $(Tetik IsChecked Ic Opacity 1 0.8)
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+      <Style.Triggers><Trigger Property="IsChecked" Value="True"><Setter Property="Foreground" Value="White"/></Trigger></Style.Triggers>
     </Style>
     <Style TargetType="GridViewColumnHeader">
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="GridViewColumnHeader">
@@ -127,7 +130,7 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
         <Grid Background="Transparent" Width="40" Height="40">
           <Border x:Name="Kare" Width="20" Height="20" CornerRadius="5" BorderThickness="2" BorderBrush="#8A9098" Background="#2B2D30"/>
-          <Border x:Name="Dolu" Width="20" Height="20" CornerRadius="5" Background="#34706E" RenderTransformOrigin="0.5,0.5"><Border.RenderTransform><ScaleTransform ScaleX="0" ScaleY="0"/></Border.RenderTransform>
+          <Border x:Name="Dolu" Width="20" Height="20" CornerRadius="5" Background="#26759B" RenderTransformOrigin="0.5,0.5"><Border.RenderTransform><ScaleTransform ScaleX="0" ScaleY="0"/></Border.RenderTransform>
             <TextBlock Text="&#xE73E;" FontFamily="{StaticResource Simge}" FontSize="13" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
         </Grid>
         <ControlTemplate.Triggers>
@@ -157,7 +160,7 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
     <Style TargetType="MenuItem"><Setter Property="Foreground" Value="#F0F0F0"/><Setter Property="FontSize" Value="14"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem"><Border x:Name="Zemin" Background="Transparent" CornerRadius="6" Padding="10,7,24,7"><StackPanel Orientation="Horizontal">
         <TextBlock x:Name="Im" Text="&#xE73E;" FontFamily="{StaticResource Simge}" FontSize="12" Width="22" VerticalAlignment="Center" Opacity="0"/><ContentPresenter ContentSource="Header"/></StackPanel></Border>
-        <ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Zemin" Property="Background" Value="#4A5A6B"/></Trigger><Trigger Property="IsChecked" Value="True"><Setter TargetName="Im" Property="Opacity" Value="1"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+        <ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Zemin" Property="Background" Value="#3D4147"/></Trigger><Trigger Property="IsChecked" Value="True"><Setter TargetName="Im" Property="Opacity" Value="1"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
   </Window.Resources>
   <Grid>
   <Grid x:Name="Govde" RenderTransformOrigin="0.5,0.5"><Grid.RenderTransform><ScaleTransform/></Grid.RenderTransform>
@@ -165,45 +168,45 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
     <Border Background="#232528"><DockPanel Margin="14,20,14,16">
       <Image x:Name="Logo" DockPanel.Dock="Top" Width="192" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,0,4" HorizontalAlignment="Center" AutomationProperties.Name="OSysDoc"/>
       <TextBlock DockPanel.Dock="Top" HorizontalAlignment="Center" Margin="0,0,0,12" FontSize="12" Foreground="#9AA0A7" Text="Sürüm $Surum beta"/>
-      <DockPanel DockPanel.Dock="Bottom"><Button x:Name="DilDugme" Uid="&#xE774;" DockPanel.Dock="Right" Background="#4A5A6B" Padding="10,9" Margin="6,0,0,0" ToolTip="Dil değişince program yeniden açılır."/><Button x:Name="Kayitlar" Uid="&#xE8B7;" Background="#6B6845" Content="Kayıtlar"/></DockPanel>
+      <DockPanel DockPanel.Dock="Bottom"><Button x:Name="DilDugme" Uid="&#xE774;" DockPanel.Dock="Right" Padding="9,9" Margin="6,0,0,0" ToolTip="Dil değişince program yeniden açılır."/><Button x:Name="TemaDugme" DockPanel.Dock="Right" Content="&#x$(if ($AcikMi) { 'E708' } else { 'E706' });" FontFamily="{StaticResource Simge}" FontSize="15" Padding="9,9" Margin="6,0,0,0" AutomationProperties.Name="Tema" ToolTip="$(if ($AcikMi) { 'Koyu temaya geç. Program yeniden açılır.' } else { 'Açık temaya geç. Program yeniden açılır.' })"/><Button x:Name="Kayitlar" Content="Kayıtlar" Padding="6,9"/></DockPanel>
       <Grid x:Name="MenuAlani"><ContentControl x:Name="SahneYeri" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,10" IsHitTestVisible="False" Focusable="False"/>
       <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="-8,-6"><StackPanel x:Name="Filtreler" Margin="8,6" VerticalAlignment="Top">
         $(GrupBasligi 'Sağlık' E95E -Altsiz)
         $(GrupBasligi 'Teşhis' E9D9)
         <StackPanel Visibility="Collapsed" ClipToBounds="True" Margin="-8,0,-8,4"><StackPanel Margin="8,4,8,6">
-          $(MenuOgesi 'Ne Sorunun Var?' E897 '#7A4F78' '#B05FA8')
-          $(MenuOgesi 'Ne Değişti?' E81C '#6B5A45' '#B08A4E')
+          $(MenuOgesi 'Ne Sorunun Var?' E897)
+          $(MenuOgesi 'Ne Değişti?' E81C)
         </StackPanel></StackPanel>
         $(GrupBasligi 'Bakım' E90F)
         <StackPanel Visibility="Collapsed" ClipToBounds="True" Margin="-8,0,-8,4"><StackPanel Margin="8,4,8,6">
-          $(MenuOgesi 'Sürücüler' E772 '#3A7583' '#2A8FA6')
-          $(MenuOgesi 'Güncellemeler' E896 '#41748F' '#3C97C8')
-          $(MenuOgesi 'Temizlik' EA99 '#66598A' '#8069C2')
-          $(MenuOgesi 'Disk' EDA2 '#4F7480' '#3F9DB4')
-          $(MenuOgesi 'Bellek' EEA0 '#4F7A66' '#3FA67E')
+          $(MenuOgesi 'Sürücüler' E772)
+          $(MenuOgesi 'Güncellemeler' E896)
+          $(MenuOgesi 'Temizlik' EA99)
+          $(MenuOgesi 'Disk' EDA2)
+          $(MenuOgesi 'Bellek' EEA0)
         </StackPanel></StackPanel>
         $(GrupBasligi 'Sistem' E770)
         <StackPanel Visibility="Collapsed" ClipToBounds="True" Margin="-8,0,-8,4"><StackPanel Margin="8,4,8,6">
-          $(MenuOgesi 'Programlar' ECAA '#4B6A8C' '#3F86C6')
-          $(MenuOgesi 'Başlangıç' E7E8 '#8A6A4A' '#BC8648')
-          $(MenuOgesi 'Gizlilik' EA18 '#5B5F8F' '#6A73D2')
-          $(MenuOgesi 'Donanım' E950 '#565F78' '#7484B5')
-          $(MenuOgesi 'Güvenlik Duvarı' EA18 '#7A4540' '#C4625A')
-          $(MenuOgesi 'Geri Al' E7A7 '#5E7350' '#6F9A52')
+          $(MenuOgesi 'Programlar' ECAA)
+          $(MenuOgesi 'Başlangıç' E7E8)
+          $(MenuOgesi 'Gizlilik' EA18)
+          $(MenuOgesi 'Donanım' E950)
+          $(MenuOgesi 'Güvenlik Duvarı' EA18)
+          $(MenuOgesi 'Geri Al' E7A7)
         </StackPanel></StackPanel>
       </StackPanel></ScrollViewer></Grid>
     </DockPanel></Border>
     <DockPanel Grid.Column="1" Margin="22,18,18,16">
       <DockPanel DockPanel.Dock="Top">
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,4,0,0">
-          <Button x:Name="HizliTara" Uid="&#xE721;" Background="#3F6C8F" Content="Hızlı Tara" FontWeight="SemiBold"/>
-          <Button x:Name="DerinTara" Uid="&#xE9D9;" Background="#5A5A94" Content="Derin Tara" ToolTip="Disk ve sistem dosyalarını da ayrıntılı tarar; uzun sürer." Margin="8,0"/>
-          <Button x:Name="TumunuOnar" Uid="&#xE90F;" Background="#34706E" Content="Tümünü Onar" IsEnabled="False"/>
-          <Grid x:Name="AraYeri" Width="210" Margin="0,0,8,3" Visibility="Collapsed"><Border Background="#323539" BorderBrush="#565B61" BorderThickness="1" CornerRadius="7"/>
+          <Button x:Name="HizliTara" Uid="&#xE721;" Background="#26759B" Foreground="White" Content="Hızlı Tara" FontWeight="SemiBold"/>
+          <Button x:Name="DerinTara" Uid="&#xE9D9;" Content="Derin Tara" ToolTip="Disk ve sistem dosyalarını da ayrıntılı tarar; uzun sürer." Margin="8,0"/>
+          <Button x:Name="TumunuOnar" Uid="&#xE90F;" Content="Tümünü Onar" IsEnabled="False"/>
+          <Grid x:Name="AraYeri" Width="210" Margin="0,0,8,0" Visibility="Collapsed"><Border Background="#323539" BorderBrush="#565B61" BorderThickness="1" CornerRadius="7"/>
             <TextBlock x:Name="AraIpucu" Text="Listede ara" Foreground="#8F959C" Margin="13,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
             <TextBox x:Name="Ara" AutomationProperties.Name="Listede ara" Background="Transparent" BorderThickness="0" Foreground="#E8E8E8" CaretBrush="#E8E8E8" Margin="10,0" VerticalContentAlignment="Center"/></Grid>
-          <Button x:Name="HepsiniSec" Uid="&#xE73A;" Background="#56677A" Content="Hepsini Seç" Visibility="Collapsed" Margin="0,0,8,0"/>
-          <Button x:Name="ListeTara" Uid="&#xE72C;" Background="#3F6C8F" Content="Bu Listeyi Tara" FontWeight="SemiBold" Visibility="Collapsed"/>
+          <Button x:Name="HepsiniSec" Uid="&#xE73A;" Content="Hepsini Seç" Visibility="Collapsed" Margin="0,0,8,0"/>
+          <Button x:Name="ListeTara" Uid="&#xE72C;" Background="#26759B" Foreground="White" Content="Bu Listeyi Tara" FontWeight="SemiBold" Visibility="Collapsed"/>
         </StackPanel>
         <StackPanel>
           <TextBlock x:Name="Baslik" Text="Taramaya hazır" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="26" FontWeight="SemiBold"/>
@@ -212,47 +215,47 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
       </DockPanel>
       <Grid DockPanel.Dock="Top" Height="56" Margin="0,4,0,8">
         <Canvas x:Name="Nabiz"/>
-        <Canvas ClipToBounds="True"><Ellipse x:Name="Benek" Canvas.Left="0" Width="8" Height="8" Fill="White" Canvas.Top="26" Visibility="Hidden"/></Canvas>
+        <Canvas ClipToBounds="True"><Ellipse x:Name="Benek" Canvas.Left="0" Width="8" Height="8" Fill="#F8F8F8" Canvas.Top="26" Visibility="Hidden"/></Canvas>
       </Grid>
       <UniformGrid x:Name="Serit" DockPanel.Dock="Top" Rows="1" Margin="-4,0,-4,6">
         <UniformGrid.Resources><Style TargetType="RadioButton" BasedOn="{StaticResource {x:Type RadioButton}}"><Setter Property="Padding" Value="11,6,12,6"/><Setter Property="FontSize" Value="13"/></Style></UniformGrid.Resources>
-        $(MenuOgesi 'Tümü' E71D '#56677A' '#5B84B3' -Yan 4)
-        $(MenuOgesi 'Sorunlular' E7C1 '#8A4F6D' '#B0527F' -Yan 4)
-        $(MenuOgesi 'İyi' E73E '#4C7A50' '#3F9A4A' -Yan 4)
-        $(MenuOgesi 'Orta' E7BA '#C97B3D' '#F0923F' '#1E1E1E' -Yan 4)
-        $(MenuOgesi 'Kötü' E783 '#A3403C' '#D24A44' -Yan 4)
-        $(MenuOgesi 'Bilinmiyor' E9CE '#C2A83E' '#E6C63F' '#1E1E1E' -Yan 4)
-        $(MenuOgesi 'Kilitli' E72E '#1A1A1A' '#33241A' '#E08A45' -Cerceve '#C97B3D' -Hale '#E0812F' -Yan 4)
-        $(MenuOgesi 'Görmezden gelinen' ED1A '#7A5C54' '#9C6A5C' -Yan 4)
+        $(SekmeOgesi 'Tümü' E71D)
+        $(SekmeOgesi 'Sorunlular' E7C1)
+        $(SekmeOgesi 'İyi' E73E '#3F7F47' '#6DBB75')
+        $(SekmeOgesi 'Orta' E7BA '#AD5B1C' '#F0923F')
+        $(SekmeOgesi 'Kötü' E783 '#B5443F' '#F08A84')
+        $(SekmeOgesi 'Bilinmiyor' E9CE '#806A12' '#E0C04A')
+        $(SekmeOgesi 'Kilitli' E72E '#8A5426' '#F0923F')
+        $(SekmeOgesi 'Görmezden gelinen' ED1A)
       </UniformGrid>
       <UniformGrid x:Name="SekmeSeridi" DockPanel.Dock="Top" HorizontalAlignment="Left" Rows="1" Margin="-4,0,-4,6" Visibility="Collapsed">
         <UniformGrid.Resources><Style TargetType="RadioButton" BasedOn="{StaticResource {x:Type RadioButton}}"><Setter Property="GroupName" Value="SayfaSekmesi"/><Setter Property="Padding" Value="11,6,12,6"/><Setter Property="FontSize" Value="13"/></Style></UniformGrid.Resources>
-        $(MenuOgesi 'Klasörler' E8B7 '#4F7480' '#3F9DB4' -Yan 4)
-        $(MenuOgesi 'Dosyalar' E8A5 '#56677A' '#5B84B3' -Yan 4)
-        $(MenuOgesi 'Kopyalar' E8C8 '#66598A' '#8069C2' -Yan 4)
-        $(MenuOgesi 'Kurulu programlar' ECAA '#4B6A8C' '#3F86C6' -Yan 4)
-        $(MenuOgesi 'Store uygulamaları' E719 '#66598A' '#8069C2' -Yan 4)
-        $(MenuOgesi 'Paylaşılan parçalar' E8F1 '#56677A' '#5B84B3' -Yan 4)
-        $(MenuOgesi 'Sistem' E770 '#56677A' '#5B84B3' -Yan 4)
-        $(MenuOgesi 'Kullanıcı' E77B '#41748F' '#3C97C8' -Yan 4)
-        $(MenuOgesi 'Kötü' E783 '#A3403C' '#D24A44' -Yan 4)
-        $(MenuOgesi 'Orta' E7BA '#C97B3D' '#F0923F' '#1E1E1E' -Yan 4)
-        $(MenuOgesi 'Bilinmiyor' E9CE '#C2A83E' '#E6C63F' '#1E1E1E' -Yan 4)
-        $(MenuOgesi 'Ne Değişti?' E81C '#6B5A45' '#B08A4E' -Yan 4)
-        $(MenuOgesi 'İyi' E73E '#4C7A50' '#3F9A4A' -Yan 4)
-        $(MenuOgesi 'Yoksayılanlar' ED1A '#7A5C54' '#9C6A5C' -Yan 4)
-        $(MenuOgesi 'Bilgi' E946 '#4F7480' '#3F9DB4' -Yan 4)
+        $(SekmeOgesi 'Klasörler' E8B7)
+        $(SekmeOgesi 'Dosyalar' E8A5)
+        $(SekmeOgesi 'Kopyalar' E8C8)
+        $(SekmeOgesi 'Kurulu programlar' ECAA)
+        $(SekmeOgesi 'Store uygulamaları' E719)
+        $(SekmeOgesi 'Paylaşılan parçalar' E8F1)
+        $(SekmeOgesi 'Sistem' E770)
+        $(SekmeOgesi 'Kullanıcı' E77B)
+        $(SekmeOgesi 'Kötü' E783 '#B5443F' '#F08A84')
+        $(SekmeOgesi 'Orta' E7BA '#AD5B1C' '#F0923F')
+        $(SekmeOgesi 'Bilinmiyor' E9CE '#806A12' '#E0C04A')
+        $(SekmeOgesi 'Ne Değişti?' E81C)
+        $(SekmeOgesi 'İyi' E73E '#3F7F47' '#6DBB75')
+        $(SekmeOgesi 'Yoksayılanlar' ED1A)
+        $(SekmeOgesi 'Bilgi' E946)
       </UniformGrid>
       <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-        <Button x:Name="SeciliOnar" DockPanel.Dock="Right" Uid="&#xE90F;" Background="#34706E" Content="Seçilenleri Onar" FontWeight="SemiBold" IsEnabled="False"/>
-        <Button x:Name="SorunBildir" DockPanel.Dock="Left" Uid="&#xED15;" Background="#56677A" Content="Sorun Bildir" ToolTip="Kişisel bilgi içermeyen bir rapor hazırlar ve GitHub sayfasını açar."/>
-        <Button x:Name="Haftalik" DockPanel.Dock="Left" Uid="&#xE787;" Background="#56677A" Margin="8,0,0,0" ToolTip="Haftada bir kısa tarama yapar, yalnız yeni bir sorun varsa haber verir."/>
+        <Button x:Name="SeciliOnar" DockPanel.Dock="Right" Uid="&#xE90F;" Background="#26759B" Foreground="White" Content="Seçilenleri Onar" FontWeight="SemiBold" IsEnabled="False"/>
+        <Button x:Name="SorunBildir" DockPanel.Dock="Left" Uid="&#xED15;" Content="Sorun Bildir" ToolTip="Kişisel bilgi içermeyen bir rapor hazırlar ve GitHub sayfasını açar."/>
+        <Button x:Name="Haftalik" DockPanel.Dock="Left" Uid="&#xE787;" Margin="8,0,0,0" ToolTip="Haftada bir kısa tarama yapar, yalnız yeni bir sorun varsa haber verir."/>
         <TextBlock x:Name="SecimYazi" VerticalAlignment="Center" HorizontalAlignment="Right" Foreground="#B9BEC4" Margin="0,0,14,0" Text="Onarmak istediklerinin kutusunu işaretle."/>
       </DockPanel>
       <Grid><Grid.RowDefinitions><RowDefinition/><RowDefinition x:Name="KonsolSatiri" Height="0"/></Grid.RowDefinitions>
       <Border x:Name="KonsolPaneli" Grid.Row="1" Background="#232528" CornerRadius="8" Padding="8,6,8,8" Margin="0,8,0,0"><DockPanel>
         <DockPanel DockPanel.Dock="Top" Margin="6,0,0,6">
-          <Button x:Name="KonsolDurdur" DockPanel.Dock="Right" Uid="&#xE71A;" Background="#7A4540" Content="Durdur" Padding="10,4" FontSize="12" ToolTip="Onarımı yarıda keser; sıradakiler de çalışmaz."/>
+          <Button x:Name="KonsolDurdur" DockPanel.Dock="Right" Uid="&#xE71A;" Background="#B5443F" Foreground="White" Content="Durdur" Padding="10,4" FontSize="12" ToolTip="Onarımı yarıda keser; sıradakiler de çalışmaz."/>
           <TextBlock x:Name="KonsolBaslik" FontWeight="SemiBold" Foreground="#A9C1DC" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
         <Border x:Name="KonsolYeri" Background="#012456"/>
@@ -273,14 +276,14 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
           <DataTemplate.Triggers>
             <DataTrigger Binding="{Binding Derece}" Value="İyi"><Setter TargetName="RozetYazi" Property="Text" Value="$(Goster 'İyi')"/><Setter TargetName="Rozet" Property="Background" Value="#4C7A50"/><Setter TargetName="RozetYazi" Property="Foreground" Value="White"/></DataTrigger>
             <DataTrigger Binding="{Binding Derece}" Value="Orta"><Setter TargetName="RozetYazi" Property="Text" Value="$(Goster 'Orta')"/><Setter TargetName="Rozet" Property="Background" Value="#C97B3D"/></DataTrigger>
-            <DataTrigger Binding="{Binding Arac}" Value="True"><Setter TargetName="Rozet" Property="Background" Value="#4F6E8E"/><Setter TargetName="RozetYazi" Property="Foreground" Value="White"/></DataTrigger>
-            <DataTrigger Binding="{Binding Derece}" Value="Kapalı"><Setter TargetName="Rozet" Property="Background" Value="#5A5E64"/></DataTrigger>
+            <DataTrigger Binding="{Binding Arac}" Value="True"><Setter TargetName="Rozet" Property="Background" Value="#454A50"/><Setter TargetName="RozetYazi" Property="Foreground" Value="#E8E8E8"/></DataTrigger>
+            <DataTrigger Binding="{Binding Derece}" Value="Kapalı"><Setter TargetName="Rozet" Property="Background" Value="#2B2D30"/><Setter TargetName="RozetYazi" Property="Foreground" Value="#8F959C"/></DataTrigger>
             <DataTrigger Binding="{Binding Derece}" Value="Kötü"><Setter TargetName="RozetYazi" Property="Text" Value="$(Goster 'Kötü')"/><Setter TargetName="Rozet" Property="Background" Value="#A3403C"/><Setter TargetName="RozetYazi" Property="Foreground" Value="White"/></DataTrigger>
           </DataTemplate.Triggers></DataTemplate></GridViewColumn.CellTemplate></GridViewColumn>
         <GridViewColumn Header="Bileşen" Width="235"><GridViewColumn.CellTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding YAd}" TextWrapping="Wrap"/><TextBlock x:Name="KA" Text="{Binding YKategori}" TextWrapping="Wrap" FontSize="11" Foreground="#8F959C"/></StackPanel>
           <DataTemplate.Triggers><DataTrigger Binding="{Binding Arac}" Value="True"><Setter TargetName="KA" Property="Visibility" Value="Collapsed"/></DataTrigger></DataTemplate.Triggers></DataTemplate></GridViewColumn.CellTemplate></GridViewColumn>
         <GridViewColumn Header="Bulgu" Width="400"><GridViewColumn.CellTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding YBulgu}" TextWrapping="Wrap"/>
-          <Border x:Name="Cubuk" Height="7" CornerRadius="3" Background="#1D1F22" Margin="0,5,14,1" ClipToBounds="True"><Border Background="#3F9DB4" CornerRadius="3" RenderTransformOrigin="0,0.5"><Border.RenderTransform><ScaleTransform ScaleX="{Binding Oran}"/></Border.RenderTransform></Border></Border>
+          <Border x:Name="Cubuk" Height="7" CornerRadius="3" Background="#1D1F22" Margin="0,5,14,1" ClipToBounds="True"><Border Background="#26759B" CornerRadius="3" RenderTransformOrigin="0,0.5"><Border.RenderTransform><ScaleTransform ScaleX="{Binding Oran}"/></Border.RenderTransform></Border></Border>
           <ToggleButton x:Name="LB" Style="{StaticResource ListeAc}" IsChecked="{Binding Acik}"/>
           <Border x:Name="LK" Background="#2B2D30" CornerRadius="6" Padding="12,8,0,8" Margin="0,4,0,2" Visibility="Collapsed"><ItemsControl ItemsSource="{Binding Liste}" Focusable="False">
             <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemWidth="230"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -289,11 +292,11 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
         <GridViewColumn Header="Çalışacak komut" Width="285"><GridViewColumn.CellTemplate><DataTemplate><TextBox x:Name="KM" Text="{Binding Komut, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Foreground="#C9CDD2" TextWrapping="Wrap" MaxHeight="68" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12"/><DataTemplate.Triggers><DataTrigger Binding="{Binding Arac}" Value="True"><Setter TargetName="KM" Property="Visibility" Value="Collapsed"/></DataTrigger></DataTemplate.Triggers></DataTemplate></GridViewColumn.CellTemplate></GridViewColumn>
         <GridViewColumn Header="" Width="130"><GridViewColumn.CellTemplate><DataTemplate>
           <StackPanel>
-            <Button x:Name="A" Tag="Ac" Background="#3F6C8F" Content="Aç" Margin="0,2" Padding="8,4" FontSize="12" HorizontalAlignment="Stretch"/>
-            <Button x:Name="B" Background="#34706E" Content="{Binding YDugme}" Margin="0,2" Padding="8,5" HorizontalAlignment="Stretch"/>
-            <Button x:Name="G" Tag="Gizle" Content="{Binding YGizle}" Margin="0,2" Padding="8,4" FontSize="12" HorizontalAlignment="Stretch" Background="#7A5C54"/>
+            <Button x:Name="A" Tag="Ac" Content="Aç" Margin="0,2" Padding="8,4" FontSize="12" HorizontalAlignment="Stretch"/>
+            <Button x:Name="B" Background="#26759B" Foreground="White" Content="{Binding YDugme}" Margin="0,2" Padding="8,5" HorizontalAlignment="Stretch"/>
+            <Button x:Name="G" Tag="Gizle" Content="{Binding YGizle}" Margin="0,2" Padding="8,4" FontSize="12" HorizontalAlignment="Stretch" Background="Transparent" BorderBrush="#565B61" Foreground="#C9CDD2"/>
           </StackPanel>
-          <DataTemplate.Triggers><DataTrigger Binding="{Binding Ac}" Value=""><Setter TargetName="A" Property="Visibility" Value="Collapsed"/></DataTrigger><DataTrigger Binding="{Binding Tur}" Value=""><Setter TargetName="B" Property="Visibility" Value="Collapsed"/></DataTrigger><DataTrigger Binding="{Binding Tur}" Value="Sıradan çıkar"><Setter TargetName="B" Property="Background" Value="#56677A"/></DataTrigger><DataTrigger Binding="{Binding Tur}" Value="Aç"><Setter TargetName="B" Property="Background" Value="#3F6C8F"/></DataTrigger><DataTrigger Binding="{Binding Dugme}" Value="Kaldır"><Setter TargetName="B" Property="Background" Value="#8A4B48"/></DataTrigger><DataTrigger Binding="{Binding Dugme}" Value="Sil"><Setter TargetName="B" Property="Background" Value="#8A4B48"/></DataTrigger><DataTrigger Binding="{Binding Tur}" Value="Kilitli"><Setter TargetName="B" Property="Background" Value="#1A1A1A"/><Setter TargetName="B" Property="Foreground" Value="#C97B3D"/><Setter TargetName="B" Property="BorderBrush" Value="#C97B3D"/><Setter TargetName="B" Property="Opacity" Value="1"/><Setter TargetName="B" Property="IsEnabled" Value="False"/></DataTrigger><DataTrigger Binding="{Binding GizleYazi}" Value=""><Setter TargetName="G" Property="Visibility" Value="Collapsed"/></DataTrigger><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding Gizli}" Value="True"/><Condition Binding="{Binding Tur}" Value="Onar"/></MultiDataTrigger.Conditions><Setter TargetName="B" Property="Visibility" Value="Collapsed"/></MultiDataTrigger></DataTemplate.Triggers>
+          <DataTemplate.Triggers><DataTrigger Binding="{Binding Ac}" Value=""><Setter TargetName="A" Property="Visibility" Value="Collapsed"/></DataTrigger><DataTrigger Binding="{Binding Tur}" Value=""><Setter TargetName="B" Property="Visibility" Value="Collapsed"/></DataTrigger><DataTrigger Binding="{Binding Tur}" Value="Sıradan çıkar"><Setter TargetName="B" Property="Background" Value="#3D4147"/><Setter TargetName="B" Property="Foreground" Value="#F0F0F0"/></DataTrigger><DataTrigger Binding="{Binding Tur}" Value="Aç"><Setter TargetName="B" Property="Background" Value="#3D4147"/><Setter TargetName="B" Property="Foreground" Value="#F0F0F0"/></DataTrigger><DataTrigger Binding="{Binding Dugme}" Value="Kaldır"><Setter TargetName="B" Property="Background" Value="#3D4147"/><Setter TargetName="B" Property="Foreground" Value="#F08A84"/></DataTrigger><DataTrigger Binding="{Binding Dugme}" Value="Sil"><Setter TargetName="B" Property="Background" Value="#3D4147"/><Setter TargetName="B" Property="Foreground" Value="#F08A84"/></DataTrigger><DataTrigger Binding="{Binding Tur}" Value="Kilitli"><Setter TargetName="B" Property="Background" Value="#1A1A1A"/><Setter TargetName="B" Property="Foreground" Value="#C97B3D"/><Setter TargetName="B" Property="BorderBrush" Value="#C97B3D"/><Setter TargetName="B" Property="Opacity" Value="1"/><Setter TargetName="B" Property="IsEnabled" Value="False"/></DataTrigger><DataTrigger Binding="{Binding GizleYazi}" Value=""><Setter TargetName="G" Property="Visibility" Value="Collapsed"/></DataTrigger><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding Gizli}" Value="True"/><Condition Binding="{Binding Tur}" Value="Onar"/></MultiDataTrigger.Conditions><Setter TargetName="B" Property="Visibility" Value="Collapsed"/></MultiDataTrigger></DataTemplate.Triggers>
         </DataTemplate></GridViewColumn.CellTemplate></GridViewColumn>
       </GridView></ListView.View>
       </ListView>
@@ -336,7 +339,7 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
 </Window>
 "@
 $w = [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader $xaml))
-foreach ($n in 'Filtreler','HizliTara','DerinTara','TumunuOnar','Kayitlar','DilDugme','Baslik','Durum','Nabiz','Benek','Logo','SeciliOnar','SecimYazi','ListeTara','HepsiniSec','Govde','Karsilama','KFon','Sahne','Nefes','Halka','Cember','Mercek','KYazi','KBaslik','KAlt','KLogo','Duman','Liste','Serit','SekmeSeridi','MenuAlani','SahneYeri','SorunBildir','Haftalik','Cam1','Cam2','Ara','AraYeri','AraIpucu','KonsolSatiri','KonsolPaneli','KonsolYeri','KonsolBaslik','KonsolDurdur') { Set-Variable $n $w.FindName($n) }
+foreach ($n in 'Filtreler','HizliTara','DerinTara','TumunuOnar','Kayitlar','DilDugme','TemaDugme','Baslik','Durum','Nabiz','Benek','Logo','SeciliOnar','SecimYazi','ListeTara','HepsiniSec','Govde','Karsilama','KFon','Sahne','Nefes','Halka','Cember','Mercek','KYazi','KBaslik','KAlt','KLogo','Duman','Liste','Serit','SekmeSeridi','MenuAlani','SahneYeri','SorunBildir','Haftalik','Cam1','Cam2','Ara','AraYeri','AraIpucu','KonsolSatiri','KonsolPaneli','KonsolYeri','KonsolBaslik','KonsolDurdur') { Set-Variable $n $w.FindName($n) }
 
 $satirlar = New-Object 'Collections.ObjectModel.ObservableCollection[object]'
 $gorunum = [Windows.Data.CollectionViewSource]::GetDefaultView($satirlar)
@@ -389,11 +392,11 @@ $MenuOgeleri = @($Gruplar.Ogeler)
 function GrupAc($Grup, [bool]$Ac = $true) {
     foreach ($g in $Gruplar) {
         if ($g.Panel -eq $Serit) {
-            $secili = $g.Ogeler.IsChecked -contains $true; $g.Bas.Foreground = if ($secili) { 'White' } else { '#C9CDD2' }
-            $g.Bas.Background = if ($secili) { '#4A7099' } else { '#2E3135' }; $g.Bas.Content.Children[2].Foreground = if ($secili) { '#FFE3E0' } else { '#F08A84' }; $Serit.Visibility = if ($secili) { 'Visible' } else { 'Collapsed' }; continue
+            $secili = $g.Ogeler.IsChecked -contains $true; $g.Bas.Foreground = if ($secili) { 'White' } else { Renk '#C9CDD2' }
+            $g.Bas.Background = if ($secili) { '#26759B' } else { Renk '#2E3135' }; $g.Bas.Content.Children[2].Foreground = if ($secili) { 'White' } else { Renk '#F08A84' }; $Serit.Visibility = if ($secili) { 'Visible' } else { 'Collapsed' }; continue
         }
         $acik = $Ac -and $g -eq $Grup; $g.Bas.Content.Children[1].Text = [string][char]$(if ($acik) { 0xE70D } else { 0xE76C })
-        $g.Bas.Foreground = if ($g.Ogeler.IsChecked -contains $true) { 'White' } else { '#C9CDD2' }
+        $g.Bas.Foreground = if ($g.Ogeler.IsChecked -contains $true) { Renk '#F0F0F0' } else { Renk '#C9CDD2' }
         if ($acik -and $g.Panel.Visibility -ne 'Visible') { $g.Panel.Visibility = 'Visible'; Canlandir $g.Panel ([Windows.FrameworkElement]::MaxHeightProperty) ($g.Ogeler.Count * 60) 260 0 }
         elseif (!$acik) { $g.Panel.Visibility = 'Collapsed' }
     }
@@ -471,7 +474,7 @@ function Guncelle {
         $t = if ($script:sira.Contains((Anahtar $x))) { 'Sıradan çıkar' } else { 'Onar' }
         if ($x.Tur -ne $t) { $x.Tur = $t; $degisti = $true }
     }
-    foreach ($x in $satirlar) { $t = if ($x.Arac -and ($x.Tur -eq 'Onar' -or $x.Id -eq 'Sikayet')) { $x.Eylem } else { $x.Tur }; if ($x.Dugme -ne $t) { $x.Dugme = $t; $x.YDugme = Cevir $t; $degisti = $true } }
+    foreach ($x in $satirlar) { $t = if ($x.Arac -and ($x.Tur -eq 'Onar' -or $x.Id -eq 'Sikayet')) { $x.Eylem } elseif ($x.Derece -eq 'İyi' -and $x.Tur -eq 'Onar') { 'Sil' } else { $x.Tur }; if ($x.Dugme -ne $t) { $x.Dugme = $t; $x.YDugme = Cevir $t; $degisti = $true } }
     $onceki = $script:sekme; SekmeKur
     if ($degisti -or $script:sekme -ne $onceki) { $gorunum.Refresh() }
     $sec = @(Secilenler); $n = $sec.Count; $aracli = $sec.Arac -contains $true
@@ -545,7 +548,7 @@ function NabizCiz {
         $a = $Atim[$d][0]
         , @($Atim[$d][1], @($x0, $orta, ($x0 + $adim * .3), $orta, ($x0 + $adim * .45), ($orta - $a), ($x0 + $adim * .6), ($orta + $a * .5), ($x0 + $adim * .72), $orta, ($x0 + $adim), $orta))
         $x0 += $adim
-    }) + , @('#4A4E54', @($x0, $orta, $en, $orta))
+    }) + , @((Renk '#4A4E54'), @($x0, $orta, $en, $orta))
     foreach ($p in $parcalar) {
         $c = New-Object Windows.Shapes.Polyline; $c.Stroke = $p[0]; $c.StrokeThickness = 2; $c.StrokeLineJoin = 'Round'
         for ($i = 0; $i -lt $p[1].Count; $i += 2) { $c.Points.Add([Windows.Point]::new($p[1][$i], $p[1][$i + 1])) }
@@ -870,7 +873,7 @@ function OnarimBitti {
     $script:sonOnarilan = $s
     TaramaBaslat @($s.Id; if ($s.Id -in 'Programlar','Parcalar') { 'Kalinti', 'RegArtik' }; if ($s.Id -in 'ProgGuncel' -and $script:taranan.Contains('Programlar')) { 'Programlar' }; if ($s.Id -ne 'GeriAl' -and $script:taranan.Contains('GeriAl')) { 'GeriAl' }) {
         $o = $script:sonOnarilan
-        $suren = @($satirlar | Where-Object { $_.Id -eq $o.Id -and $_.Ad -eq $o.Ad -and $(if ($o.Arac) { $_.Eylem -eq $o.Eylem } else { $_.Derece -ne 'İyi' }) })
+        $suren = @($satirlar | Where-Object { $_.Id -eq $o.Id -and $_.Ad -eq $o.Ad -and $(if ($o.Arac) { $_.Eylem -eq $o.Eylem } else { $_.Derece -ne 'İyi' -or $_.Komut }) })
         $kalan = @($satirlar | Where-Object { $_.Id -eq 'Kalinti' -and $_.Ad -eq "Kalıntı: $($o.Ad)" })
         $r = if (!$o.Arac -or $o.Id -eq 'ProgGuncel') { OnarimSonucu $o.Id $o.Ad $o.Komut $script:sonKayit ([bool]$suren) ([bool]$script:sonDurdu) }; if ($r) { $suren = !$r.Iyi }
         $Durum.Text = Cevir $(if ($o.Arac) { if ($suren) { "Komut çalıştı ama değişmedi: $($o.Ad)" } else { "Tamamlandı ($($o.Eylem)): $($o.Ad)$(if ($kalan) { '. Geride kalanlar Temizlik menüsünde.' })" } }
@@ -894,7 +897,7 @@ function Sor([string]$BaslikYazi, [string]$Metin, [string]$KomutYazi, [string]$E
     <TextBlock x:Name="M" Foreground="#C9CDD2" TextWrapping="Wrap" Margin="0,8,0,0"/>
     <Border x:Name="KK" Background="#232528" CornerRadius="6" Padding="12,9" Margin="0,14,0,0"><ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="K" FontFamily="Consolas" FontSize="12" Foreground="#C9CDD2" TextWrapping="Wrap"/></ScrollViewer></Border>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
-      <Button x:Name="Hayir" Content="Vazgeç" IsCancel="True" MinWidth="100" Margin="0,0,8,0"/><Button x:Name="Evet" IsDefault="True" Background="#34706E" MinWidth="100"/>
+      <Button x:Name="Hayir" Content="Vazgeç" IsCancel="True" MinWidth="100" Margin="0,0,8,0"/><Button x:Name="Evet" IsDefault="True" Background="#26759B" Foreground="White" MinWidth="100"/>
     </StackPanel>
   </StackPanel></Border>
 </Window>
@@ -960,7 +963,13 @@ $Haftalik.Add_Click({
 })
 HaftalikYaz
 # Dil menusu. Yazilarin hepsi degissin diye program yeniden acilir.
-$BuDosya = $PSCommandPath; $DilDugme.Content = $Dil.ToUpperInvariant()
+$BuDosya = $PSCommandPath
+function YenidenAc { Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$BuDosya`"$(if ($Yoneticisiz) { ' -Yoneticisiz' })"; $w.Close() }
+$TemaDugme.Add_Click({
+    if ($script:onarim -or $script:sira.Count) { $Durum.Text = Cevir 'Süren iş bitince temayı değiştirebilirsin.'; return }
+    Set-Content $TemaDosyasi $(if ($AcikMi) { 'koyu' } else { 'acik' }); YenidenAc
+})
+$DilDugme.Content = $Dil.ToUpperInvariant()
 $DilMenusu = New-Object Windows.Controls.ContextMenu; $DilMenusu.PlacementTarget = $DilDugme; $DilMenusu.Placement = 'Top'
 $DilDugme.ContextMenu = $DilMenusu; $DilDugme.Add_Click({ $DilMenusu.IsOpen = $true })
 $Diller = @(@{ Kod = 'tr'; Ad = 'Türkçe' }) + @(Get-ChildItem (Join-Path $PSScriptRoot 'Diller') -Filter '??.txt' | ForEach-Object { @{ Kod = $_.BaseName; Ad = (Get-Content -LiteralPath $_.FullName -TotalCount 1 -Encoding UTF8).Trim('#', ' ') } })
@@ -970,8 +979,7 @@ foreach ($x in $Diller | Sort-Object { $_.Ad }) {
         if ($this.Tag -eq $Dil) { return }
         if ($script:onarim -or $script:sira.Count) { $Durum.Text = Cevir 'Süren iş bitince dili değiştirebilirsin.'; return }
         Set-Content $DilDosyasi $this.Tag
-        Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$BuDosya`"$(if ($Yoneticisiz) { ' -Yoneticisiz' })"
-        $w.Close()
+        YenidenAc
     })
 }
 $MenuOgeleri[0].IsChecked = $true; GrupAc $Gruplar[0]
@@ -1055,7 +1063,8 @@ $SahneAdlari = 'SSaglik', 'STeshis', 'SBakim', 'SSistem'; $script:oynayan = ''; 
 function SahneAl {
     $ad = "$($script:oynayan)$($script:bolum)"
     if (!$sahneler[$ad]) {
-        $g = [Windows.Markup.XamlReader]::Parse([IO.File]::ReadAllText((Join-Path $PSScriptRoot "Sahneler\$ad.xaml")))
+        $x = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "Sahneler\$ad.xaml")); foreach ($k in '#232528', '#1B1D1F') { $x = $x.Replace($k, $(if ($k -eq '#1B1D1F' -and $AcikMi) { '#CBD2D8' } else { Renk $k })) }   # menunun zemini ve yerdeki golge
+        $g = [Windows.Markup.XamlReader]::Parse($x)
         $f = $g.Resources["${ad}Film"]; $sahneler[$ad] = @{ Gorsel = $g; Film = $f }
         # Durdurulunca da haber gelebilir; yalniz kendi suresini dolduran film siradakine gecirir.
         $f.Add_Completed({ param($saat) if ($saat.CurrentState -eq 'Filling') { SahneBitir; $script:bolum = $script:bolum % 3 + 1; SahneBaslat } })
@@ -1115,7 +1124,7 @@ $saat.Start()
 $w.Dispatcher.Add_UnhandledException({ param($g, $e) $e.Handled = $true; $Durum.Text = Cevir "Beklenmedik bir hata oldu: $($e.Exception.Message)"; $saat.Stop(); $saat.Start() })
 # Logolar kullanicinin gorsellerinden; simge iki renkli S.
 function ResimYukle([string]$Ad) { $r = New-Object Windows.Media.Imaging.BitmapImage; $r.BeginInit(); $r.CacheOption = 'OnLoad'; $r.UriSource = [Uri](Join-Path $PSScriptRoot $Ad); $r.EndInit(); $r.Freeze(); $r }
-$Logo.Source = ResimYukle 'logo.png'; $KLogo.Source = ResimYukle 'logo-ana.png'; $w.Icon = ResimYukle 'simge.png'
+$Logo.Source = ResimYukle 'logo.png'; $KLogo.Source = ResimYukle $(if ($AcikMi) { 'logo-ana-acik.png' } else { 'logo-ana.png' }); $w.Icon = ResimYukle 'simge.png'
 # Baslik cubugu pencereyle ayni koyu gri olur (Windows 11).
 $tur = [AppDomain]::CurrentDomain.DefineDynamicAssembly((New-Object Reflection.AssemblyName 'OSysDwm'), 'Run').DefineDynamicModule('OSysDwm').DefineType('OSysDwm', 'Public, Class')
 $tur.DefinePInvokeMethod('DwmSetWindowAttribute', 'dwmapi.dll', 'Public, Static, PinvokeImpl', 'Standard', [int], [Type[]]@([IntPtr], [int], [int].MakeByRefType(), [int]), 'Winapi', 'Auto').SetImplementationFlags('PreserveSig')
@@ -1146,7 +1155,7 @@ function GorevCubuguAdi([IntPtr]$h) {
 }
 $w.Add_SourceInitialized({
     $h = (New-Object Windows.Interop.WindowInteropHelper $w).Handle
-    $v = 1; [void]$dwm::DwmSetWindowAttribute($h, 20, [ref]$v, 4); $v = 0x282523; [void]$dwm::DwmSetWindowAttribute($h, 35, [ref]$v, 4)
+    $v = [int]!$AcikMi; [void]$dwm::DwmSetWindowAttribute($h, 20, [ref]$v, 4); $v = if ($AcikMi) { 0xEEEBE7 } else { 0x282523 }; [void]$dwm::DwmSetWindowAttribute($h, 35, [ref]$v, 4)
     try { GorevCubuguAdi $h } catch { }   # yalniz gorunus; olmazsa program yine acilir
 })
 $w.Add_Closing({ param($p, $e) if ($script:onarim -and !(Sor 'Onarım sürüyor' 'Program kapanırsa süren onarım devam eder, sırada bekleyenler çalışmaz.' '' 'Yine de kapat')) { $e.Cancel = $true } else { KonsolBirak } })
