@@ -358,7 +358,8 @@ $script:noktaTamam = $false  # bu oturumda geri yukleme noktasi asamasi gecildi 
 $GizliDosyasi = Join-Path $KayitKlasoru 'gormezden-gelinen.json'
 $script:gizliler = @(JsonOku $GizliDosyasi)
 $Agirlik = @{ 'Bilinmiyor' = 0; 'Orta' = 1; 'Kötü' = 2 }
-function Sade([string]$b) { $b -replace '[\d.,]+', '#' }
+# Disk hatasinda parantez icinde o an takili disk yazar; bellek cikarilinca yoksayilan satir geri gelmesin.
+function Sade([string]$b) { $b -replace '[\d.,]+', '#' -replace ' \(şu an: ?[^)]*\)' }
 # Yoksayilan disk ve donanim hatasi, sayisi artinca da yeniden gorunur. Eskiler 30 gunluk pencereden ciktikca saklanan sayi duser.
 function HataSayisi($s) { if ($s.Id -in 'DiskOlay','Whea' -and $s.Derece -ne 'Bilinmiyor') { if ($s.Bulgu -match 'günde (\d+)') { [int]$Matches[1] } else { 0 } } }
 # Guncellemede satirin adi surumle degisir; yoksayilan program winget kimliginden, o yoksa adinin sayisiz halinden taninir.
@@ -370,7 +371,7 @@ function GizliIsaretle($s) {
         $g | Add-Member Sayi $n -Force; ConvertTo-Json -InputObject @($script:gizliler) | Set-Content $GizliDosyasi -Encoding UTF8
     }
     if (($s.Arac -and $s.Derece -notin 'Klasör','Dosya' -and ($s.Derece -ne 'Yeni sürüm' -or $s.Tur -eq 'Kilitli')) -or $s.Derece -eq 'İyi') { $s.GizleYazi = ''; return }
-    $s.Gizli = [bool]($script:gizliler | Where-Object { $_.Id -eq $s.Id -and $_.Ad -eq (GizliAdi $s) -and $_.Bulgu -eq (Sade $s.Bulgu) -and $Agirlik[$_.Derece] -ge $Agirlik[$s.Derece] -and ($null -eq $n -or $n -le $_.Sayi) })
+    $s.Gizli = [bool]($script:gizliler | Where-Object { $_.Id -eq $s.Id -and $_.Ad -eq (GizliAdi $s) -and (Sade $_.Bulgu) -eq (Sade $s.Bulgu) -and $Agirlik[$_.Derece] -ge $Agirlik[$s.Derece] -and ($null -eq $n -or $n -le $_.Sayi) })
     $s.GizleYazi = if ($s.Gizli) { 'Geri al' } else { 'Yoksay' }; $s.YGizle = Cevir $s.GizleYazi
 }
 function GizliDegistir($s) {
