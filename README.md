@@ -6,7 +6,7 @@
 
 *Türkçe açıklama aşağıda.*
 
-![OSysDoc health screen](resimler/health.png)
+![OSysDoc health screen with example results](resimler/health.png)
 
 ## What it does
 
