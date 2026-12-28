@@ -160,6 +160,13 @@ try {
     $n = Calistir Kopya $s[0].Komut; $tamam = !(Test-Path -LiteralPath "$ind\resim (1).dat") -and (Test-Path "$bel\resim.dat")
     Yaz ("{0,-11} Kopya dosya silme {1}" -f $(if ($tamam) { 'GECTI' } else { 'KALDI' }), $n)
 } catch { Yaz "KALDI       Kopya | $_" }
+try {
+    $yer1 = "$bel\buyuk-klasor"; $null = New-Item -ItemType Directory -Force $yer1; foreach ($n in 1, 2) { $null = fsutil file createnew "$yer1\parca$n.dat" 629145600 }; $null = fsutil file createnew "$ind\buyuk.dat" 629145600
+    $k = @(Tara DiskKlasor | Where-Object Ad -eq $yer1); $d = @(Tara DiskDosya | Where-Object Ad -eq "$ind\buyuk.dat")
+    if ($k.Dugme -ne 'Sil' -or $d.Dugme -ne 'Sil') { throw "Sil dugmesi yok: $(Ozet ($k + $d))" }
+    $n = @(Calistir DiskKlasor $k.Komut; Calistir DiskDosya $d.Komut); $kutu = @((New-Object -ComObject Shell.Application).Namespace(10).Items() | ForEach-Object Name) -join ','
+    Yaz ("{0,-11} Buyuk klasor ve dosya silme | kutuda: {1} {2}" -f $(if (!(Test-Path $yer1) -and !(Test-Path "$ind\buyuk.dat") -and $kutu -match 'buyuk-klasor' -and $kutu -match 'buyuk(\.dat)?(,|$)') { 'GECTI' } else { 'KALDI' }), $kutu, ($n -join ' '))
+} catch { Yaz "KALDI       Buyuk klasor ve dosya | $_" }
 
 # ---- SERVISLER
 foreach ($x in 'Audiosrv', 'LanmanWorkstation', 'CryptSvc') { Dene "Temel servis: $x" ServisTemel "^$x$" { Set-Service $x -StartupType Disabled; Stop-Service $x -Force }.GetNewClosure() { (Get-Service $x).Status -eq 'Running' }.GetNewClosure() }

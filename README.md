@@ -13,7 +13,7 @@
 - **Health:** about 50 checks of drivers, disks, system files, the registry, services, Windows Update, the network and security. Each result is rated Healthy, Attention or Urgent, with problems at the top of the list.
 - **Diagnosis:** choose what is wrong ("No sound", "The computer is slow", "The printer does not work") and OSysDoc runs only the related checks. *What Changed?* puts crashes of the last 30 days next to the updates, drivers and programs installed just before them.
 - **Repair:** every repair shows the exact command before it runs. Repair one item, or tick several and let them run one after another.
-- **Maintenance:** newer drivers from Microsoft's catalog (the old driver is backed up first), newer versions of your programs through winget, temporary files, registry leftovers, large folders and duplicate files. *Memory* lists the programs using the most memory and can ask them to close (never by force).
+- **Maintenance:** newer drivers from Microsoft's catalog (the old driver is backed up first), newer versions of your programs through winget, temporary files, registry leftovers, large folders and duplicate files. *Disk* says what each large folder is, and can send your own files and download caches to the Recycle Bin after you approve, or ignore them. *Memory* lists the programs using the most memory and can ask them to close (never by force).
 - **System:** installed programs, startup items, privacy settings and hardware details. Privacy changes can be undone.
 - **Firewall:** see which programs are online and block one with a click, using Windows' own firewall. Everything else stays allowed; it does not block by default.
 - **Restore:** backups made before a registry entry was deleted, with a button to put back what is missing, and a backup of all vendor drivers.
@@ -71,7 +71,7 @@ Copy `program/Diller/en.txt` to a two-letter name such as `de.txt`, put the lang
 
 - **Sağlık:** sürücüler, diskler, sistem dosyaları, kayıt defteri, servisler, güncellemeler, ağ ve güvenlik için yaklaşık 50 kontrol. Sorunlular listenin en üstünde durur.
 - **Teşhis:** "Ses gelmiyor", "Bilgisayar yavaş" gibi derdini seçersin, yalnız ilgili kontroller çalışır. *Ne Değişti?* son 30 günün çökmelerini, hemen öncesinde kurulan güncelleme, sürücü ve programlarla yan yana gösterir.
-- **Bakım:** sürücü güncelleme, winget ile program güncelleme, geçici dosyalar, kayıt defteri artıkları, büyük klasörler ve kopya dosyalar. *Bellek*, en çok bellek kullanan programları listeler ve istersen kapanmalarını ister (zorlamaz).
+- **Bakım:** sürücü güncelleme, winget ile program güncelleme, geçici dosyalar, kayıt defteri artıkları, büyük klasörler ve kopya dosyalar. *Disk*, büyük klasörlerin ne olduğunu yazar; kendi dosyalarını ve indirme önbelleklerini onayınla Geri Dönüşüm Kutusu'na gönderir ya da yoksayar. *Bellek*, en çok bellek kullanan programları listeler ve istersen kapanmalarını ister (zorlamaz).
 - **Sistem:** kurulu programlar, başlangıç öğeleri, gizlilik ayarları ve donanım bilgisi.
 - **Güvenlik Duvarı:** internete bağlanan programları gösterir, istediğini tek düğmeyle Windows'un kendi güvenlik duvarında engeller. Engellemediklerin açık kalır.
 - **Geri Al:** silinmeden önce yedeklenen kayıtlar, eksik olanları geri koyan düğmeyle; bütün üretici sürücülerinin yedeği.

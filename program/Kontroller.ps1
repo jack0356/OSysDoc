@@ -554,7 +554,11 @@ public class OSysDisk {
     [DllImport("kernel32.dll")] static extern bool FindClose(IntPtr h);
     [StructLayout(LayoutKind.Sequential, Pack = 4)] struct Bilgi { public uint Oz; public long C, E, Y; public uint Seri, BU, BA, Bag, KU, KA; }
     [DllImport("kernel32.dll")] static extern bool GetFileInformationByHandle(IntPtr h, out Bilgi b);
-    public class Dosya { public string Yol; public long Boyut; public DateTime Tarih; }
+    // Seyrek veya sikistirilmis dosyanin diskte tuttugu yer, gorunen boyutundan azdir.
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern uint GetCompressedFileSizeW(string y, out uint ust);
+    static long Yer(string y, long b) { uint u, a = GetCompressedFileSizeW(@"\\?\" + y, out u); return a == 0xFFFFFFFF && Marshal.GetLastWin32Error() != 0 ? b : ((long)u << 32) + a; }
+    public class Dosya { public string Yol; public long Boyut, Yer; public DateTime Tarih; }
+    public int EnUzun;   // gorulen en uzun yol
     public class Klasor { public string Yol; public long Boyut; }
     public List<Klasor> Klasorler = new List<Klasor>(); public List<Dosya> Adaylar = new List<Dosya>(); public List<Dosya> Buyukler = new List<Dosya>();
     public long EsikKlasor = 1L << 30, EsikDosya = 1L << 20, EsikBuyuk = 500L << 20;
@@ -562,22 +566,27 @@ public class OSysDisk {
     static readonly string[] Paket = { ".dll", ".sys", ".cab", ".cat", ".ocx", ".mui" };
     // Adi baska yeri gosteren baglantilar (junction, symlink) izlenmez; OneDrive klasorleri izlenir.
     static bool Baglanti(Bul v) { return (v.Oz & 0x400) != 0 && (v.Etiket & 0x20000000) != 0; }
+    // Windows Sandbox'in sistem klasorune girilmez: orada listelenen her klasoru ve acilan her dosyayi wcifs.sys acik tutar,
+    // bellek ancak yeniden baslatinca bosalir (28.12.2026'da olculdu: tarama basina 206.000 kayit, 2 GB).
+    const string Katman = @"\ProgramData\Microsoft\Windows\Containers";
     public long Gez(string yol, bool kopya, bool kok) {
+        if (yol.EndsWith(Katman, StringComparison.OrdinalIgnoreCase)) return 0;
         Bul v; IntPtr h = FindFirstFileExW(@"\\?\" + yol.TrimEnd('\\') + @"\*", 1, out v, 0, IntPtr.Zero, 2); if (h == new IntPtr(-1)) return 0;
         long t = 0; bool exe = false, dll = false, proje = false; var alt = new List<string>(); var dosya = new List<Dosya>(); string onek = yol.TrimEnd('\\') + "\\";
         do {
             if (v.Ad == "." || v.Ad == "..") continue;
+            if (onek.Length + v.Ad.Length > EnUzun) EnUzun = onek.Length + v.Ad.Length;
             if ((v.Oz & 0x10) != 0) { if (!Baglanti(v)) { alt.Add(v.Ad); if (v.Ad == ".git") proje = true; } continue; }
             // Yalniz bulutta duran dosya diskte yer kaplamaz ve acilirsa iner: atlanir.
             if ((v.Oz & (0x400000 | 0x40000 | 0x1000)) != 0 || Baglanti(v)) continue;
-            long b = ((long)v.BU << 32) + v.BA; t += b; string u = Path.GetExtension(v.Ad).ToLowerInvariant();
+            long b = ((long)v.BU << 32) + v.BA, yer = (v.Oz & 0xA00) != 0 ? Yer(onek + v.Ad, b) : b; t += yer; string u = Path.GetExtension(v.Ad).ToLowerInvariant();
             if (u == ".exe") exe = true; else if (u == ".dll") dll = true; else if (v.Ad == "pyvenv.cfg" || v.Ad == "package.json" || u == ".sln") proje = true;
             // Kurulum paketlerinin parcalari kopya sayilmaz; .exe ve .msi ancak adinda kopya izi varsa silinmeye aday olur (Kopya kontrolu).
-            if (b >= EsikDosya && Array.IndexOf(Paket, u) < 0) dosya.Add(new Dosya { Yol = onek + v.Ad, Boyut = b, Tarih = DateTime.FromFileTime(v.Y < 0 || v.Y > 2600000000000000000 ? 0 : v.Y) });
+            if (b >= EsikDosya && Array.IndexOf(Paket, u) < 0) dosya.Add(new Dosya { Yol = onek + v.Ad, Boyut = b, Yer = yer, Tarih = DateTime.FromFileTime(v.Y < 0 || v.Y > 2600000000000000000 ? 0 : v.Y) });
         } while (FindNextFileW(h, out v));
         FindClose(h);
         if (YasakYol.Contains(yol) || ((proje || (exe && dll)) && !kok && !Kisisel.Contains(yol))) kopya = false;
-        lock (Buyukler) { foreach (var d in dosya) { if (d.Boyut >= EsikBuyuk) Buyukler.Add(d); if (kopya) Adaylar.Add(d); } }
+        lock (Buyukler) { foreach (var d in dosya) { if (d.Yer >= EsikBuyuk) Buyukler.Add(d); if (kopya) Adaylar.Add(d); } }
         foreach (var a in alt) t += Gez(onek + a, kopya && a[0] != '.' && a[0] != '$' && !YasakAd.Contains(a), false);
         if (t >= EsikKlasor && !kok) lock (Klasorler) Klasorler.Add(new Klasor { Yol = yol, Boyut = t });
         return t;
@@ -607,6 +616,7 @@ public class OSysDisk {
 }
 '@
 function DiskKoduYukle { if (!('OSysDisk' -as [type])) { Add-Type -TypeDefinition $DiskKodu -ReferencedAssemblies System.Core } }
+$YedekDeseni = 'back.?up|yedek|image'
 # Uc disk kontrolu ayni taramayi paylasir. Cikarilabilir suruculere bakilmaz.
 function DiskVerisi {
     if ($script:disk) { return $script:disk }
@@ -615,7 +625,7 @@ function DiskVerisi {
     foreach ($x in $OzelAtlanan + 'Windows','Program Files','Program Files (x86)','ProgramData','AppData','System Volume Information','Recovery','node_modules','site-packages','__pycache__','steamapps','SteamLibrary','XboxGames','Epic Games','WindowsApps','OSysDoc','uv-cache') { [void]$d.YasakAd.Add($x) }
     foreach ($p in KuruluProgramlar) { if ($p.Konum) { [void]$d.YasakYol.Add($p.Konum) } }
     foreach ($x in 'Desktop','MyDocuments','MyPictures','MyMusic','MyVideos','UserProfile') { [void]$d.Kisisel.Add([Environment]::GetFolderPath($x)) }; [void]$d.Kisisel.Add("$env:USERPROFILE\Downloads")
-    $yedek = @($script:suruculer | Where-Object { [regex]::IsMatch("$($_.VolumeName)", 'back.?up|yedek|image', 'IgnoreCase, CultureInvariant') } | ForEach-Object DeviceID)
+    $yedek = @($script:suruculer | Where-Object { [regex]::IsMatch("$($_.VolumeName)", $YedekDeseni, 'IgnoreCase, CultureInvariant') } | ForEach-Object DeviceID)
     $d.Tara([string[]]@($script:suruculer.DeviceID), [string[]]$yedek)
     $script:disk = $d; $d
 }
@@ -623,12 +633,73 @@ function Boy([double]$b) { if ($b -ge 1GB) { "$(($b / 1GB).ToString('N1')) GB" }
 function DiskSatiri([string]$Tur, [string]$Yol, [string]$Bulgu, [double]$Oran, [string]$Komut) {
     $s = Sonuc $Tur $Bulgu $Komut 'Aç' -Ad $Yol; $s | Add-Member Oran $Oran; $s
 }
+# Klasor veya dosya satiri: ne oldugunu yazar; silinmesi guvenliyse "Sil", degilse yalniz "Aç" dugmesi tasir.
+function YerSatiri([string]$Tur, [string]$Yol, [string]$Bulgu, [double]$Oran) {
+    $b = YerBilgisi $Yol; $hedef = $(if ($Tur -eq 'Dosya') { '/select,' }) + '"' + $Yol + '"'; $ac = "Start-Process explorer.exe $(Tirnak $hedef)"
+    if (!$b.Sil) { return DiskSatiri $Tur $Yol "$Bulgu. $($b.Not)" $Oran $ac }
+    $s = Arac $Tur $Yol "$Bulgu. $($b.Not)" "YerSil $(Tirnak $Yol)" 'Sil'; $s | Add-Member Oran $Oran; $s | Add-Member Ac $ac; $s
+}
+function Icinde([string]$Alt, [string]$Ust) { $Ust = $Ust.TrimEnd('\'); $Ust -and "$Alt\".StartsWith("$Ust\", 'OrdinalIgnoreCase') }
+# Yer kaplayan seyin ne oldugu ve silinip silinemeyecegi. Emin olunmayan yerde Sil dugmesi cikmaz.
+# Onbellegin veya derleme klasorunun yalniz bir parcasi silinmez: listede kok klasoru durur.
+$ButunKlasor = '^(.:\\.*?(?:pip\\cache|uv\\cache|uv-cache|npm-cache|Yarn\\Cache|\.nuget\\packages|\.gradle\\caches|\.cargo\\registry|go-build|Driver Booster\\Download|\\target(?=\\(?:debug|release)(?:\\|$)))|.:\\uv-cache)(?=\\|$)'
+$YerTurleri = @(
+    , @('\\\.git(\\|$)', $false, 'Bir projenin geçmişi (git); silinmez.')
+    , @('\\(pip\\cache|uv\\cache|uv-cache|npm-cache|Yarn\\Cache|\.nuget\\packages|\.gradle\\caches|\.cargo\\registry|go-build|Driver Booster\\Download)$', $true, 'İndirme önbelleği; silinirse program gerekince yeniden indirir.')
+    , @('\\(pip\\cache|uv\\cache|uv-cache|npm-cache|Yarn\\Cache|\.nuget\\packages|\.gradle\\caches|\.cargo\\registry|go-build|Driver Booster\\Download)\\', $false, 'İndirme önbelleğinin parçası; önbellek klasörünün satırından sil.')
+    , @('^.:\\\$Recycle\.Bin', $false, 'Geri Dönüşüm Kutusu; boşaltmak için masaüstündeki simgesine sağ tıkla.')
+    , @('^.:\\(Windows(\.old)?|Recovery|Boot|EFI|PerfLogs|System Volume Information|\$[^\\]*)(\\|$)|^.:\\(pagefile|hiberfil|swapfile)\.sys$', $false, 'Windows''un kendi dosyası; silinmez.')
+    , @('\\(steamapps|SteamLibrary|XboxGames|Epic Games|WindowsApps)(\\|$)', $false, 'Oyun veya Mağaza programı; kendi uygulamasından kaldır.')
+    , @('^.:\\(Program Files( \(x86\))?|ProgramData)(\\|$)', $false, 'Program dosyası; buradan silinmez.')
+    , @('\\AppData\\Local\\(Temp|NVIDIA\\DXCache)(\\|$)', $false, 'Geçici dosyalar; Temizlik menüsünden temizle.')
+    , @('\\(\.ollama|\.lmstudio|huggingface)(\\|$)', $false, 'Yapay zekâ modelleri; kendi programından sil.')
+    , @('\\AppData(\\|$)|^.:\\Users\\[^\\]+\\\.', $false, 'Bir programın verisi; ayar veya kayıt içerebilir, buradan silinmez.')
+    , @('\\(node_modules|site-packages)(\\|$)', $true, 'Bir projenin parçası; silinirse o proje çalışmaz.')
+    , @('\\(dist|build|target)$', $true, 'Derleme çıktısı olabilir; projen yeniden üretebiliyorsa silinebilir.')
+    , @('\.(gguf|safetensors)$', $true, 'Yapay zekâ modeli; silersen yeniden indirmen gerekir.')
+    , @('\.(vhdx?|vmdk|vdi|qcow2)$', $true, 'Sanal makine diski; içinde dosyaların olabilir.')
+    , @('', $true, 'Senin dosyan olabilir; silmeden önce açıp bak.'))
+function YerBilgisi([string]$Yol) {
+    if (!$script:yerAna) {
+        $script:yerProgram = @(KuruluProgramlar | Where-Object { $_.Konum.Length -gt 3 })
+        $script:yerYedek = @(Get-CimInstance Win32_LogicalDisk | Where-Object { [regex]::IsMatch("$($_.VolumeName)", $YedekDeseni, 'IgnoreCase, CultureInvariant') } | ForEach-Object DeviceID)
+        $script:yerProfil = YolDuzelt $env:USERPROFILE
+        $script:yerAna = @(@('Desktop','MyDocuments','MyPictures','MyMusic','MyVideos' | ForEach-Object { [Environment]::GetFolderPath($_) }) + $env:USERPROFILE, "$env:USERPROFILE\Downloads", $env:OneDrive, $env:LOCALAPPDATA, $PSScriptRoot | Where-Object { $_ } | ForEach-Object { YolDuzelt $_ })
+    }
+    $hayir = { param($n) [pscustomobject]@{ Sil = $false; Not = $n } }
+    if ($script:yerAna | Where-Object { Icinde $_ $Yol }) { return & $hayir 'Ana klasör; içindekilere ayrı ayrı bak.' }
+    if (Icinde $Yol $PSScriptRoot) { return & $hayir 'OSysDoc''un kendi dosyası; silinmez.' }
+    if ($Yol.Substring(0, 2) -in $script:yerYedek -or ($Yol.Split('\') | Where-Object { $_ -in $OzelAtlanan })) { return & $hayir 'Yedek veya korunan klasör; buradan silinmez.' }
+    if ($p = $script:yerProgram | Where-Object { Icinde $Yol $_.Konum } | Select-Object -First 1) { return & $hayir "Kurulu program: $($p.Ad). Programlar menüsünden kaldır." }
+    if ($p = $script:yerProgram | Where-Object { Icinde $_.Konum $Yol } | Select-Object -First 1) { return & $hayir "İçinde kurulu program var: $($p.Ad). Silinmez." }
+    $t = $YerTurleri | Where-Object { [regex]::IsMatch($Yol, $_[0], 'IgnoreCase, CultureInvariant') } | Select-Object -First 1
+    if ($t[1] -and [regex]::IsMatch($Yol, '^.:\\Users(\\|$)', 'IgnoreCase, CultureInvariant') -and !(Icinde $Yol $script:yerProfil)) { return & $hayir 'Başka bir kullanıcının dosyası; buradan silinmez.' }
+    [pscustomobject]@{ Sil = $t[1]; Not = "$($t[2])$(if ($t[1] -and $env:OneDrive -and (Icinde $Yol (YolDuzelt $env:OneDrive))) { ' Buluttan da silinir (OneDrive).' })" }
+}
+# Onarim penceresinde calisir. Her sey yeniden denetlenir; kutuya sigmayan silinmez, cunku Windows onu kalici silerdi.
+function YerSil([string]$Yol) {
+    $o = Get-Item -LiteralPath $Yol -Force -ErrorAction SilentlyContinue
+    if (!$o) { throw (Cevir 'Artık yerinde yok.') }
+    if (!(YerBilgisi $Yol).Sil -or ($o.Attributes -band [IO.FileAttributes]::ReparsePoint -and $o.LinkType) -or ((HavuzKilidiAktif) -and (KilitliMi $Yol))) { throw (Cevir 'Bu öge korunuyor; silinmedi.') }
+    $klasor = $o -is [IO.DirectoryInfo]; $uzun = $Yol.Length
+    if ($klasor) { DiskKoduYukle; $d = New-Object OSysDisk; [void]$d.Gez($Yol, $false, $true); $uzun = [Math]::Max($uzun, $d.EnUzun); $mb = KlasorMB $Yol } else { $mb = $o.Length / 1MB }
+    if ($uzun -ge 260) { throw (Cevir 'İçinde yolu çok uzun dosya var; Geri Dönüşüm Kutusu bunu alamaz. Klasörü elle sil.') }
+    # Kutu dolarsa Windows en eski silinenleri kalici siler; onlara da dokunulmasin.
+    $kutu = "$($Yol.Substring(0, 2))\`$Recycle.Bin\$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)"
+    if (Test-Path -LiteralPath $kutu) { $mb += KlasorMB $kutu }
+    if (!(KutuyaSigar $Yol $mb)) { throw (Cevir 'Geri Dönüşüm Kutusu''na sığmıyor. Önce kutuyu boşalt ya da elle sil.') }
+    Add-Type -AssemblyName Microsoft.VisualBasic
+    if ($klasor) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($Yol, 'OnlyErrorDialogs', 'SendToRecycleBin', 'DoNothing') }
+    else { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($Yol, 'OnlyErrorDialogs', 'SendToRecycleBin', 'DoNothing') }
+    if (Test-Path -LiteralPath $Yol) { throw (Cevir 'Tamamı silinemedi; içindeki bir dosya açık olabilir.') }
+    Write-Host (Cevir "Geri Dönüşüm Kutusu'na gönderildi: $Yol") -ForegroundColor Green
+}
 # Silinecek dosya Geri Donusum Kutusu'na sigmiyorsa Windows onu kalici siler; boyle dosya atlanir.
-function KutuyaSigar([string]$Yol) {
+function KutuyaSigar([string]$Yol, [double]$MB = [IO.FileInfo]::new($Yol).Length / 1MB) {
     $k = (Get-CimInstance Win32_Volume -Filter "DriveLetter='$($Yol.Substring(0, 2))'").DeviceID -replace '^.*(\{[^}]+\}).*$', '$1'
     $a = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\$k"; $en = Deger $a MaxCapacity
     if ((Deger $a NukeOnDelete) -eq 1 -or !$en) { return $false }
-    [IO.FileInfo]::new($Yol).Length / 1MB -lt $en
+    $MB -lt $en
 }
 function KopyaSil([string]$Yol, [string]$Kalan) {
     DiskKoduYukle; Add-Type -AssemblyName Microsoft.VisualBasic
@@ -1068,17 +1139,20 @@ $Kontroller = $OzelKontroller + @(
     if (!$say) { Arac 'Yedek' 'Henüz yedek yok' 'Program bir kaydı silmeden veya bir sürücüyü değiştirmeden önce yedeğini alır; yedekler burada görünür.' } } }
 @{ Id='DiskKlasor'; Kategori='Disk: En çok yer kaplayan klasörler'; Ad='Klasör boyutları'; Arac=$true; Istek=$true; Tara={
     $d = DiskVerisi
-    foreach ($s in $script:suruculer) { $dolu = $s.Size - $s.FreeSpace; DiskSatiri 'Sürücü' "$($s.DeviceID) $($s.VolumeName)" "$(Boy $dolu) dolu, $(Boy $s.FreeSpace) boş" ($dolu / $s.Size) "Start-Process explorer.exe '$($s.DeviceID)\'" }
+    foreach ($s in $script:suruculer) { $dolu = $s.Size - $s.FreeSpace; DiskSatiri 'Sürücü' "$($s.DeviceID) $($s.VolumeName)" "$(Boy $dolu) dolu, $(Boy $s.FreeSpace) boş$(if ($k = $d.Klasorler | Where-Object Yol -eq "$($s.DeviceID)\Windows") { ". Windows klasörü: $(Boy $k.Boyut)" })" ($dolu / $s.Size) "Start-Process explorer.exe '$($s.DeviceID)\'" }
     # Buyuklugu tek bir alt klasorden gelen ust klasor yerine o alt klasor gosterilir.
     $l = @($d.Klasorler | Sort-Object Boyut -Descending); $alt = @{}
     foreach ($k in $l) { $u = [IO.Path]::GetDirectoryName($k.Yol); $alt[$u] = $k.Boyut + $alt[$u] }
-    foreach ($k in $l | Where-Object { $alt[$_.Yol] -lt $_.Boyut * .5 } | Select-Object -First 40) {
+    foreach ($k in $l) { $m = [regex]::Match($k.Yol, $ButunKlasor, 'IgnoreCase, CultureInvariant').Value; if ($m) { if ($m -ne $k.Yol) { $alt[$k.Yol] = $k.Boyut }; $alt[$m] = 0 } }
+    # Windows klasoru listeye girmez; once Windows'un kurulu oldugu surucu, sonra otekiler gelir.
+    $l = @($l | Where-Object { $alt[$_.Yol] -lt $_.Boyut * .5 -and !(Icinde $_.Yol $env:windir) })
+    foreach ($k in @($l | Where-Object { Icinde $_.Yol $env:SystemDrive } | Select-Object -First 40) + @($l | Where-Object { !(Icinde $_.Yol $env:SystemDrive) } | Select-Object -First 40)) {
         $s = $script:suruculer | Where-Object DeviceID -eq $k.Yol.Substring(0, 2); $o = $k.Boyut / $s.Size
-        DiskSatiri 'Klasör' $k.Yol "$(Boy $k.Boyut), sürücünün %$([Math]::Round($o * 100)) kadarı$(if ($k.Yol -like "$env:windir*") { '. Windows klasörü; elle silme.' })" $o "Start-Process explorer.exe $(Tirnak "`"$($k.Yol)`"")"
+        YerSatiri 'Klasör' $k.Yol "$(Boy $k.Boyut), sürücünün %$([Math]::Max(1, [Math]::Round($o * 100))) kadarı" $o
     } } }
 @{ Id='DiskDosya'; Kategori='Disk: En büyük dosyalar'; Ad='Büyük dosyalar'; Arac=$true; Istek=$true; Tara={
-    $l = @((DiskVerisi).Buyukler | Sort-Object Boyut -Descending | Select-Object -First 25)
-    foreach ($f in $l) { DiskSatiri 'Dosya' $f.Yol "$(Boy $f.Boyut), son değişiklik $($f.Tarih.ToString('dd.MM.yyyy'))$(if ($f.Yol -match '\\(pagefile|hiberfil|swapfile)\.sys$') { '. Windows''un kendi dosyası.' })" ($f.Boyut / $l[0].Boyut) "Start-Process explorer.exe $(Tirnak "/select,`"$($f.Yol)`"")" } } }
+    $l = @((DiskVerisi).Buyukler | Sort-Object Yer -Descending); $c = @($l | Where-Object { Icinde $_.Yol $env:SystemDrive })
+    foreach ($f in @($c | Select-Object -First 25) + @($l | Where-Object { !(Icinde $_.Yol $env:SystemDrive) } | Select-Object -First 25)) { YerSatiri 'Dosya' $f.Yol "$(Boy $f.Yer), son değişiklik $($f.Tarih.ToString('dd.MM.yyyy'))" ($f.Yer / $l[0].Yer) } } }
 @{ Id='Kopya'; Kategori='Disk: Aynı dosyanın kopyaları'; Ad='Kopya dosyalar'; Arac=$true; Istek=$true; Tara={
     $n = 0; $onedrive = "$env:OneDrive\"
     foreach ($g in (DiskVerisi).Kopyalar() | Sort-Object { $_[0].Boyut * ($_.Count - 1) } -Descending) {
@@ -1335,6 +1409,6 @@ function Invoke-Kontrol($k) {
         if ($kilit -and $x.Komut -and !$k.Sorulunca -and $k.Id -ne 'Degisim' -and ($k.Id -eq 'Ekran' -or (KilitliMi "$($x.Ad) $($x.Bulgu) $($x.Komut)"))) {
             $x.Komut = ''; $x.Tur = 'Kilitli'; $x.Toplu = $false; $x.Bulgu += ' Havuz dönemi bitene kadar kilitli; güncelleme veya değiştirme.'
         }
-        [pscustomobject]@{ Id = $k.Id; Kategori = $k.Kategori; Ad = $(if ($x.Ad) { $x.Ad } else { $k.Ad }); Derece = $x.Derece; Bulgu = $x.Bulgu; Komut = $x.Komut; Tur = $x.Tur; Toplu = $x.Toplu; Dugme = "$($x.Dugme)"; Arac = [bool]$k.Arac; Oran = [double]$x.Oran; Liste = $x.Liste }
+        [pscustomobject]@{ Id = $k.Id; Kategori = $k.Kategori; Ad = $(if ($x.Ad) { $x.Ad } else { $k.Ad }); Derece = $x.Derece; Bulgu = $x.Bulgu; Komut = $x.Komut; Tur = $x.Tur; Toplu = $x.Toplu; Dugme = "$($x.Dugme)"; Arac = [bool]$k.Arac; Oran = [double]$x.Oran; Liste = $x.Liste; Ac = "$($x.Ac)" }
     }
 }
