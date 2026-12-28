@@ -30,7 +30,7 @@ Scanning changes nothing. A restore point is requested before the first repair, 
 
 ## Install
 
-Download `OSysDoc-Setup-0.15.0-beta.exe` from [Releases](../../releases) and run it. It needs Windows 11 (x64) and administrator permission.
+Download `OSysDoc-Setup-0.15.1-beta.exe` from [Releases](../../releases) and run it. It needs Windows 11 (x64) and administrator permission.
 
 The setup file is not digitally signed, so Windows SmartScreen may warn you. Choose *More info*, then *Run anyway*, only if you downloaded it from this page.
 
@@ -59,7 +59,7 @@ Releases are **not signed yet**, so Windows may show an "unknown publisher" warn
 From version 0.15.0 on, GitHub also records which source each setup file was built from. This is not a Windows signature and does not remove the warning, but anyone can check it with the [GitHub CLI](https://cli.github.com):
 
 ```powershell
-gh attestation verify OSysDoc-Setup-0.15.0-beta.exe --repo jack0356/OSysDoc
+gh attestation verify OSysDoc-Setup-0.15.1-beta.exe --repo jack0356/OSysDoc
 ```
 
 - Author, reviewer and approver: [jack0356](https://github.com/jack0356)
@@ -93,7 +93,7 @@ Tarama hiçbir şeyi değiştirmez. Her onarım, çalıştıracağı komutu önc
 
 Program geliştiricisine hiçbir veri göndermez. İnternete bağlantıyı denemek, saati karşılaştırmak, Microsoft'tan sürücü sormak, GitHub'dan son sürüm numarasını okumak ve Güncellemeler menüsünde Windows'un winget aracıyla programlarının yeni sürümlerine bakmak için çıkar. Sürücü ve programlar ancak sen düğmeye basınca iner; OSysDoc kendini güncellemez. Haftalık kontrolü açarsan o da bağlantı, saat ve sürüm için aynı yerlere çıkar. "Sorun Bildir" kişisel bilgileri silinmiş bir metin hazırlar ve önce sana gösterir; GitHub'a sen yapıştırırsın, yazılanları herkes görür.
 
-**Kurulum:** [Releases](../../releases) sayfasından `OSysDoc-Setup-0.15.0-beta.exe` dosyasını indirip çalıştır. Dosya dijital imzalı olmadığı için Windows uyarı gösterebilir.
+**Kurulum:** [Releases](../../releases) sayfasından `OSysDoc-Setup-0.15.1-beta.exe` dosyasını indirip çalıştır. Dosya dijital imzalı olmadığı için Windows uyarı gösterebilir.
 
 **Yapım:** Fikir ve yönlendirme [jack0356](https://github.com/jack0356). Claude Opus 5.6 (Anthropic) ile yazılmıştır.
 

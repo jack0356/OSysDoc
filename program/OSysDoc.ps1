@@ -258,7 +258,7 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
           <Button x:Name="KonsolDurdur" DockPanel.Dock="Right" Uid="&#xE71A;" Background="#B5443F" Foreground="White" Content="Durdur" Padding="10,4" FontSize="12" ToolTip="Onarımı yarıda keser; sıradakiler de çalışmaz."/>
           <TextBlock x:Name="KonsolBaslik" FontWeight="SemiBold" Foreground="#A9C1DC" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
-        <Border x:Name="KonsolYeri" Background="#012456"/>
+        <Border x:Name="KonsolYeri" Background="#26292D"/>
       </DockPanel></Border>
       <ListView x:Name="Liste" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" Foreground="#E8E8E8">
         <ListView.RenderTransform><TranslateTransform/></ListView.RenderTransform>
@@ -764,6 +764,8 @@ function KonsolYerlestir {
         $h = [IntPtr]::Zero; $no = 0
         while (($h = $dwm::FindWindowExW([IntPtr]::Zero, $h, 'ConsoleWindowClass', [IntPtr]::Zero)) -ne [IntPtr]::Zero) { [void]$dwm::GetWindowThreadProcessId($h, [ref]$no); if ($no -eq $script:onarim.Surec.Id) { break } }
         if ($h -eq [IntPtr]::Zero) { return }
+        # Basligi degisene kadar beklenir: ondan once zemin mavidir. Degismezse 3 saniye sonra yine yerlestirilir.
+        $yazi = New-Object Text.StringBuilder 300; [void]$dwm::GetWindowTextW($h, $yazi, 300); if ("$yazi" -notlike '*OSysDoc - *' -and ((Get-Date) - $script:onarim.Surec.StartTime).TotalSeconds -lt 3) { return }
         $script:konsol = $h; $script:konsolStili = $dwm::GetWindowLongW($h, -16); $script:konsolOlcusu = ''
         # Cerceve kalkar, cocuk pencere olur.
         [void]$dwm::SetWindowLongW($h, -16, ($script:konsolStili -band 0x7F30FFFF) -bor 0x40000000)
@@ -800,8 +802,12 @@ catch {
 "@
     }
     $betik = Join-Path $KayitKlasoru ("onarim-{0:yyyyMMdd-HHmmss-fff}-{1}.ps1" -f (Get-Date), $s.Id)
+    # Mavi (5) ve siyah (0) zemin yalniz bu pencerede koyu gri olur (KonsolYeri ile ayni), sonuk yazi (8) biraz acilir.
     $icerik = @"
+Write-Host -NoNewline "`$([char]27)]4;0;rgb:26/29/2d`$([char]7)`$([char]27)]4;5;rgb:26/29/2d`$([char]7)`$([char]27)]4;8;rgb:9a/a0/a7`$([char]7)"
+`$Host.PrivateData.ProgressBackgroundColor = 'Black'; `$Host.PrivateData.ProgressForegroundColor = 'Cyan'
 `$Host.UI.RawUI.WindowTitle = $(Tirnak "OSysDoc - $(Cevir $(if ($s.Arac) { 'İşlem' } else { 'Onarım' }))")
+Start-Sleep -Milliseconds 600   # once pencere yerlessin; yazilar cikarken boyutu degisirse satirlar kayar
 $nokta
 Write-Host $(Tirnak (Cevir "$(if ($s.Arac) { $s.Eylem } else { "Onarılıyor" }): $($s.Ad)")) -ForegroundColor Cyan
 Write-Host $(Tirnak $s.Komut) -ForegroundColor DarkGray
@@ -1131,7 +1137,7 @@ $tur.DefinePInvokeMethod('DwmSetWindowAttribute', 'dwmapi.dll', 'Public, Static,
 # Onarim penceresini programin icine yerlestirmek icin (KonsolYerlestir).
 foreach ($f in @('FindWindowExW', [IntPtr], @([IntPtr], [IntPtr], [string], [IntPtr])), @('GetWindowThreadProcessId', [int], @([IntPtr], [int].MakeByRefType())), @('SetParent', [IntPtr], @([IntPtr], [IntPtr])),
     @('GetWindowLongW', [int], @([IntPtr], [int])), @('SetWindowLongW', [int], @([IntPtr], [int], [int])), @('SetFocus', [IntPtr], @(, [IntPtr])), @('PostMessageW', [bool], @([IntPtr], [int], [IntPtr], [IntPtr])),
-    @('SetWindowPos', [bool], @([IntPtr], [IntPtr], [int], [int], [int], [int], [int]))) {
+    @('GetWindowTextW', [int], @([IntPtr], [Text.StringBuilder], [int])), @('SetWindowPos', [bool], @([IntPtr], [IntPtr], [int], [int], [int], [int], [int]))) {
     $tur.DefinePInvokeMethod($f[0], 'user32.dll', 'Public, Static, PinvokeImpl', 'Standard', $f[1], [Type[]]$f[2], 'Winapi', 'Unicode').SetImplementationFlags('PreserveSig')
 }
 # Gorev cubugunda PowerShell degil OSysDoc simgesi cikar; pencere acilmadan once cagrilmali.
