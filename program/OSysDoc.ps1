@@ -225,12 +225,22 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
         $(MenuOgesi 'Kilitli' E72E '#1A1A1A' '#33241A' '#E08A45' -Cerceve '#C97B3D' -Hale '#E0812F' -Yan 4)
         $(MenuOgesi 'Görmezden gelinen' ED1A '#7A5C54' '#9C6A5C' -Yan 4)
       </UniformGrid>
-      <UniformGrid x:Name="DiskSeridi" DockPanel.Dock="Top" Rows="1" Margin="-4,0,-4,6" Visibility="Collapsed">
-        <UniformGrid.Resources><Style TargetType="RadioButton" BasedOn="{StaticResource {x:Type RadioButton}}"><Setter Property="GroupName" Value="DiskSekmesi"/><Setter Property="Padding" Value="11,6,12,6"/><Setter Property="FontSize" Value="13"/></Style></UniformGrid.Resources>
+      <UniformGrid x:Name="SekmeSeridi" DockPanel.Dock="Top" HorizontalAlignment="Left" Rows="1" Margin="-4,0,-4,6" Visibility="Collapsed">
+        <UniformGrid.Resources><Style TargetType="RadioButton" BasedOn="{StaticResource {x:Type RadioButton}}"><Setter Property="GroupName" Value="SayfaSekmesi"/><Setter Property="Padding" Value="11,6,12,6"/><Setter Property="FontSize" Value="13"/></Style></UniformGrid.Resources>
         $(MenuOgesi 'Klasörler' E8B7 '#4F7480' '#3F9DB4' -Yan 4)
         $(MenuOgesi 'Dosyalar' E8A5 '#56677A' '#5B84B3' -Yan 4)
         $(MenuOgesi 'Kopyalar' E8C8 '#66598A' '#8069C2' -Yan 4)
+        $(MenuOgesi 'Kurulu programlar' ECAA '#4B6A8C' '#3F86C6' -Yan 4)
+        $(MenuOgesi 'Store uygulamaları' E719 '#66598A' '#8069C2' -Yan 4)
+        $(MenuOgesi 'Paylaşılan parçalar' E8F1 '#56677A' '#5B84B3' -Yan 4)
+        $(MenuOgesi 'Sistem' E770 '#56677A' '#5B84B3' -Yan 4)
+        $(MenuOgesi 'Kullanıcı' E77B '#41748F' '#3C97C8' -Yan 4)
+        $(MenuOgesi 'Kötü' E783 '#A3403C' '#D24A44' -Yan 4)
+        $(MenuOgesi 'Orta' E7BA '#C97B3D' '#F0923F' '#1E1E1E' -Yan 4)
+        $(MenuOgesi 'Bilinmiyor' E9CE '#C2A83E' '#E6C63F' '#1E1E1E' -Yan 4)
+        $(MenuOgesi 'İyi' E73E '#4C7A50' '#3F9A4A' -Yan 4)
         $(MenuOgesi 'Yoksayılanlar' ED1A '#7A5C54' '#9C6A5C' -Yan 4)
+        $(MenuOgesi 'Bilgi' E946 '#4F7480' '#3F9DB4' -Yan 4)
       </UniformGrid>
       <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
         <Button x:Name="SeciliOnar" DockPanel.Dock="Right" Uid="&#xE90F;" Background="#34706E" Content="Seçilenleri Onar" FontWeight="SemiBold" IsEnabled="False"/>
@@ -325,7 +335,7 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
 </Window>
 "@
 $w = [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader $xaml))
-foreach ($n in 'Filtreler','HizliTara','DerinTara','TumunuOnar','Kayitlar','DilDugme','Baslik','Durum','Nabiz','Benek','Logo','SeciliOnar','SecimYazi','ListeTara','HepsiniSec','Govde','Karsilama','KFon','Sahne','Nefes','Halka','Cember','Mercek','KYazi','KBaslik','KAlt','KLogo','Duman','Liste','Serit','DiskSeridi','MenuAlani','SahneYeri','SorunBildir','Haftalik','Cam1','Cam2','Ara','AraYeri','AraIpucu','KonsolSatiri','KonsolPaneli','KonsolYeri','KonsolBaslik','KonsolDurdur') { Set-Variable $n $w.FindName($n) }
+foreach ($n in 'Filtreler','HizliTara','DerinTara','TumunuOnar','Kayitlar','DilDugme','Baslik','Durum','Nabiz','Benek','Logo','SeciliOnar','SecimYazi','ListeTara','HepsiniSec','Govde','Karsilama','KFon','Sahne','Nefes','Halka','Cember','Mercek','KYazi','KBaslik','KAlt','KLogo','Duman','Liste','Serit','SekmeSeridi','MenuAlani','SahneYeri','SorunBildir','Haftalik','Cam1','Cam2','Ara','AraYeri','AraIpucu','KonsolSatiri','KonsolPaneli','KonsolYeri','KonsolBaslik','KonsolDurdur') { Set-Variable $n $w.FindName($n) }
 
 $satirlar = New-Object 'Collections.ObjectModel.ObservableCollection[object]'
 $gorunum = [Windows.Data.CollectionViewSource]::GetDefaultView($satirlar)
@@ -366,7 +376,7 @@ function GizliDegistir($s) {
     $script:gizliler = $kalan
     GizliIsaretle $s
     if ($s.Arac) { SiraVer $s; [void]$satirlar.Remove($s); $yer = 0; while ($yer -lt $satirlar.Count -and ($satirlar[$yer].Sira -lt $s.Sira -or ($satirlar[$yer].Sira -eq $s.Sira -and $satirlar[$yer].No -lt $s.No))) { $yer++ }; $satirlar.Insert($yer, $s) }   # No: geri alinan satir eski yerine doner
-    $Durum.Text = Cevir $(if ($s.Gizli -and $s.Arac) { "Yoksayılıyor: $($s.Ad). Geri almak için $(if ($s.Id -in $YerIdleri) { 'Yoksayılanlar sekmesine' } else { 'sayfanın en altına' }) bak." } elseif ($s.Gizli) { "Yoksayılıyor: $($s.Ad). Durum değişirse yeniden görünür." } else { "Yeniden listede: $($s.Ad)" })
+    $Durum.Text = Cevir $(if ($s.Gizli -and $s.Arac) { "Yoksayılıyor: $($s.Ad). Geri almak için Yoksayılanlar sekmesine bak." } elseif ($s.Gizli) { "Yoksayılıyor: $($s.Ad). Durum değişirse yeniden görünür." } else { "Yeniden listede: $($s.Ad)" })
     $gorunum.Refresh(); Guncelle; NabizCiz; RaporYaz
 }
 $script:secim = 'Tümü'
@@ -398,26 +408,47 @@ $script:sikayet = $null
 function SikayetAcik { $script:secim -eq 'Ne Sorunun Var?' -and $script:sikayet }
 function SikayetBak([string]$Id) {
     if ($script:onarim -or $script:sira.Count) { return }
-    $script:sikayet = $Sikayetler | Where-Object Id -eq $Id; Sutunlar; $gorunum.Refresh()
+    $script:sikayet = $Sikayetler | Where-Object Id -eq $Id; $script:secilenSekme = ''; Sutunlar; SekmeKur; $gorunum.Refresh()
     TaramaBaslat @($script:sikayet.Idler) {
         if (!(SikayetAcik)) { TaramaYazisi; return }
-        $n = @($satirlar | Where-Object { (Gorunur $_) -and $_.Derece -in 'Orta','Kötü' }).Count
+        $n = @($satirlar | Where-Object { (SayfaSatiri $_) -and $_.Derece -in 'Orta','Kötü' }).Count
         $Durum.Text = "$(Cevir $(if ($n) { "$n olası sebep bulundu; önce Acil olanlara bak." } else { 'Bu şikâyete yol açacak bir sorun bulunamadı.' })) $(Cevir $script:sikayet.Oneri)"
         RaporYaz
     }
 }
-function SikayetKapat { $script:sikayet = $null; TaramaYazisi; Sutunlar; $gorunum.Refresh(); Guncelle }
+function SikayetKapat { $script:sikayet = $null; TaramaYazisi; Sutunlar; SekmeKur; $gorunum.Refresh(); Guncelle }
 # Turkce I/ı/İ/i ayrimi aramayi bozmasin: "nvidia" yazinca "NVIDIA" da bulunur.
 function AramaSade([string]$m) { ($m -creplace '[ıİ]', 'i').ToLowerInvariant() }
 $script:aranan = ''
-# Disk sayfasinin sekmeleri: yoksayilan satir yalniz kendi sekmesinde gorunur.
-$DiskSekmeleri = @{ 'Klasörler' = 'DiskKlasor'; 'Dosyalar' = 'DiskDosya'; 'Kopyalar' = 'Kopya' }; $script:diskSekme = 'Klasörler'
-function SekmeSatiri($x, [string]$Sekme) { if ($Sekme -eq 'Yoksayılanlar') { $x.Gizli -and $x.Id -in $YerIdleri } else { !$x.Gizli -and $x.Id -eq $DiskSekmeleri[$Sekme] } }
-function Gorunur($x) {
+# Birden cok basligi olan sayfada her baslik bir sekmedir. Derece sekmesi yalniz satiri varsa gorunur; tek derece kalirsa sekme yoktur.
+$DereceSekmeleri = 'Kötü','Orta','Bilinmiyor','İyi'
+$Sekmeler = @{ 'Disk' = 'Klasörler','Dosyalar','Kopyalar','Yoksayılanlar'; 'Programlar' = 'Kurulu programlar','Store uygulamaları','Paylaşılan parçalar'; 'Güncellemeler' = 'Sistem','Kullanıcı','Yoksayılanlar','Bilgi'; 'Sürücüler' = $DereceSekmeleri; 'Temizlik' = $DereceSekmeleri }
+$SekmeKontrolu = @{ 'Klasörler' = 'DiskKlasor'; 'Dosyalar' = 'DiskDosya'; 'Kopyalar' = 'Kopya'; 'Kurulu programlar' = 'Programlar'; 'Store uygulamaları' = 'Magaza'; 'Paylaşılan parçalar' = 'Parcalar'; 'Sistem' = 'ProgGuncel'; 'Kullanıcı' = 'ProgGuncel'; 'Bilgi' = 'ProgGuncel' }
+$script:sekme = ''; $script:secilenSekme = ''; $script:sayfa = @(); $script:sekmeKuruluyor = $false   # sekme: acik olan. secilenSekme: kullanicinin bu sayfada bastigi. sayfa: butun sekmelerin satirlari
+# Guncellemelerde Sistem: baska programlarin kullandigi ortak parcalar (Visual C++, .NET ...). Bilgi: guncellemesi olmayan satirlar.
+function GuncelTuru($x) { if ($x.Derece -notin 'Yeni sürüm','Eski kayıt') { 'Bilgi' } elseif ($x.Ad -match $PaylasilanDesen) { 'Sistem' } else { 'Kullanıcı' } }
+function SekmeSatiri($x, [string]$Sekme) { if ($Sekme -eq 'Yoksayılanlar') { $x.Gizli } elseif ($Sekme -in 'Sistem','Kullanıcı','Bilgi') { !$x.Gizli -and (GuncelTuru $x) -eq $Sekme } elseif ($SekmeKontrolu[$Sekme]) { !$x.Gizli -and $x.Id -eq $SekmeKontrolu[$Sekme] } else { $x.Derece -eq $Sekme } }
+function SekmeKur {
+    $script:sayfa = @($satirlar | Where-Object { SayfaSatiri $_ })
+    $l = @(if (SikayetAcik) { $DereceSekmeleri } else { $Sekmeler[$script:secim] }) -ne $null; $n = @{}
+    foreach ($s in $l) { $n[$s] = @($script:sayfa | Where-Object { SekmeSatiri $_ $s }).Count }
+    if ($l -contains 'Kötü') { $l = @($l | Where-Object { $n[$_] }); if ($l.Count -lt 2) { $l = @() } }
+    $script:sekme = if ($script:secilenSekme -in $l) { $script:secilenSekme } elseif ($dolu = $l | Where-Object { $n[$_] -and $_ -ne 'Yoksayılanlar' } | Select-Object -First 1) { $dolu } elseif ($l) { $l[0] } else { '' }
+    $SekmeSeridi.Visibility = if ($l) { 'Visible' } else { 'Collapsed' }; $script:sekmeKuruluyor = $true
+    foreach ($b in $SekmeSeridi.Children) {
+        $b.Visibility = if ($b.Tag -in $l) { 'Visible' } else { 'Collapsed' }; if ($b.Tag -notin $l) { continue }
+        if ($b.Tag -eq $script:sekme) { $b.IsChecked = $true }
+        # Taranirken uc nokta, taranmamisken bosluk gorunur.
+        $s = $n[$b.Tag]; $k = $SekmeKontrolu[$b.Tag]
+        $b.Content.Children[1].Text = if ($s -or !$k -or $script:taranan.Contains($k)) { $s } elseif ($k -in $script:tarama.Idler) { '…' } else { '' }; [Windows.Automation.AutomationProperties]::SetName($b, "$(Goster $b.Tag): $s")
+    }
+    $script:sekmeKuruluyor = $false
+}
+function Gorunur($x) { (SayfaSatiri $x) -and (!$script:sekme -or (SekmeSatiri $x $script:sekme)) }
+function SayfaSatiri($x) {
     if (SikayetAcik) { return $x.Id -in $script:sikayet.Idler -and !$x.Gizli }
     if ($script:secim -eq 'Görmezden gelinen') { return $x.Gizli }
-    if ($x.Gizli -and !$x.Arac) { return $false }   # yoksayilan guncelleme kendi sayfasinin altinda durur
-    if ($script:secim -eq 'Disk' -and !(SekmeSatiri $x $script:diskSekme)) { return $false }
+    if ($x.Gizli -and !$x.Arac) { return $false }   # yoksayilan guncelleme ve disk satiri kendi sayfasindaki sekmede durur
     if ($AracMenusu[$script:secim]) { return $x.Arac -and $x.Kategori -like $AracMenusu[$script:secim] -and (!$script:aranan -or (AramaSade "$($x.YAd) $($x.YBulgu) $($x.Liste)").Contains($script:aranan)) }
     if ($x.Arac) { return $false }
     switch ($script:secim) { 'Tümü' { $true } 'Sorunlular' { $x.Derece -ne 'İyi' } 'Kilitli' { $x.Tur -eq 'Kilitli' } 'Sürücüler' { $x.Kategori -like 'Sürücü*' } 'Temizlik' { $x.Kategori -like 'Temizlik*' } default { $x.Derece -eq $script:secim } }
@@ -440,32 +471,28 @@ function Guncelle {
         if ($x.Tur -ne $t) { $x.Tur = $t; $degisti = $true }
     }
     foreach ($x in $satirlar) { $t = if ($x.Arac -and ($x.Tur -eq 'Onar' -or $x.Id -eq 'Sikayet')) { $x.Eylem } else { $x.Tur }; if ($x.Dugme -ne $t) { $x.Dugme = $t; $x.YDugme = Cevir $t; $degisti = $true } }
-    if ($degisti) { $gorunum.Refresh() }
+    $onceki = $script:sekme; SekmeKur
+    if ($degisti -or $script:sekme -ne $onceki) { $gorunum.Refresh() }
     $sec = @(Secilenler); $n = $sec.Count; $aracli = $sec.Arac -contains $true
     $SeciliOnar.Content = Cevir $(if ($aracli) { 'Seçilenleri Uygula' } else { 'Seçilenleri Onar' })
     $SeciliOnar.IsEnabled = $n -gt 0 -and !$taraniyor
     $SecimYazi.Text = Cevir $(if ($n) { "$n $(if ($aracli) { 'işlem' } else { 'onarım' }) seçildi" } else { "$(if ($AracMenusu[$script:secim]) { 'İstediklerinin' } else { 'Onarmak istediklerinin' }) kutusunu işaretle." })
     $TumunuOnar.IsEnabled = !$mesgul -and @($satirlar | Where-Object { $_.Toplu -and !$_.Gizli }).Count -gt 0
     # Sag ustteki dugmeler secili menuye aittir.
-    $tumu = $script:secim -eq 'Tümü'; $gorunen = @($satirlar | Where-Object { Gorunur $_ }); $secilebilir = @($gorunen | Where-Object { Topluca $_ })
+    $tumu = $script:secim -eq 'Tümü'; $gorunen = @($script:sayfa | Where-Object { !$script:sekme -or (SekmeSatiri $_ $script:sekme) }); $secilebilir = @($gorunen | Where-Object { Topluca $_ })
     $HizliTara.Visibility = $DerinTara.Visibility = $TumunuOnar.Visibility = if ($tumu) { 'Visible' } else { 'Collapsed' }
     $ListeTara.Visibility = if ($tumu) { 'Collapsed' } else { 'Visible' }
-    $AraYeri.Visibility = if ($AracMenusu[$script:secim] -and !(SikayetAcik) -and ($script:aranan -or $gorunen.Count -gt 12)) { 'Visible' } else { 'Collapsed' }
+    $AraYeri.Visibility = if ($AracMenusu[$script:secim] -and !(SikayetAcik) -and ($script:aranan -or $script:sayfa.Count -gt 12)) { 'Visible' } else { 'Collapsed' }
     $ListeTara.Content = Cevir $(if ($script:secim -eq 'Sürücüler') { 'Sürücüleri Tara' } elseif ($script:secim -eq 'Disk') { 'Diskleri Analiz Et' } else { 'Bu Listeyi Tara' })
-    $ListeTara.IsEnabled = !$mesgul -and ($gorunen.Count -gt 0 -or $script:secim -in 'Disk','Sürücüler')
+    $ListeTara.IsEnabled = !$mesgul -and ($script:sayfa.Count -gt 0 -or $script:secim -in 'Disk','Sürücüler')
     $HepsiniSec.Visibility = if (!$tumu -and ($secilebilir -or (SikayetAcik))) { 'Visible' } else { 'Collapsed' }
     $HepsiniSec.Content = Cevir $(if (SikayetAcik) { 'Başka Sorun Seç' } elseif ($secilebilir.Secili -contains $false) { 'Hepsini Seç' } else { 'Seçimi Kaldır' })
     $HepsiniSec.IsEnabled = !$taraniyor
     $Baslik.Text = Cevir $(if ($script:onarim) { 'Onarım sürüyor' } elseif (SikayetAcik) { $script:sikayet.Ad } elseif (!$tumu -and (TaranmaDurumu $script:secim) -eq 'suruyor') { "$(Goster $script:secim) taranıyor" } elseif ($tumu -and $taraniyor) { 'Tarama sürüyor' }
-        elseif (!$tumu) { "$(Goster $script:secim) ($(@($gorunen | Where-Object { !$_.Gizli -or $script:secim -in 'Görmezden gelinen','Disk' }).Count))" }
+        elseif (!$tumu) { "$(Goster $script:secim) ($(@($gorunen | Where-Object { !$_.Gizli -or $script:secim -eq 'Görmezden gelinen' -or $script:sekme -eq 'Yoksayılanlar' }).Count))" }
         elseif ($n = @($satirlar | Where-Object { !$_.Gizli -and $_.Derece -eq 'Kötü' }).Count) { "$n acil sorun var" }
         elseif ($n = @($satirlar | Where-Object { !$_.Gizli -and $_.Derece -eq 'Orta' }).Count) { "$n konu dikkat istiyor" }
         else { 'Her şey yolunda' })
-    # Taranirken uc nokta, taranmamisken bosluk gorunur.
-    foreach ($b in $DiskSeridi.Children) {
-        $n = @($satirlar | Where-Object { SekmeSatiri $_ $b.Tag }).Count; $k = $DiskSekmeleri[$b.Tag]
-        $b.Content.Children[1].Text = if ($n -or !$k -or $script:taranan.Contains($k)) { $n } elseif ($k -in $script:tarama.Idler) { '…' } else { '' }; [Windows.Automation.AutomationProperties]::SetName($b, "$(Goster $b.Tag): $n")
-    }
     if ($satirlar.Count) {
         $s = @{}; foreach ($x in $satirlar) { if ($x.Gizli) { $s['Görmezden gelinen']++ } elseif ($x.Arac) { $s[$x.Kategori.Split(':')[0]]++ } else { $s[$x.Derece]++; $s['Tümü']++; if ($x.Derece -ne 'İyi') { $s['Sorunlular']++ }; if ($x.Tur -eq 'Kilitli') { $s['Kilitli']++ }; if ($x.Kategori -like 'Sürücü*') { $s['Sürücüler']++ }; if ($x.Kategori -like 'Temizlik*') { $s['Temizlik']++ } } }
         # Henuz taranmamis menude 0 yerine bosluk, taranirken uc nokta gorunur.
@@ -894,7 +921,7 @@ $ListeTara.Add_Click({
         TaramaBaslat $idler { $Durum.Text = Cevir "Disk analizi bitti ($(Get-Date -Format HH:mm)). Program, oyun, proje ve yedek klasörlerinde kopya aranmadı." }
         return
     }
-    $idler = @(if ($script:secim -eq 'Sürücüler') { $Kontroller | Where-Object { $_.Kategori -like 'Sürücü*' -and !$_.Derin } | ForEach-Object Id } else { $satirlar | Where-Object { Gorunur $_ } | ForEach-Object Id | Select-Object -Unique })
+    $idler = @(if ($script:secim -eq 'Sürücüler') { $Kontroller | Where-Object { $_.Kategori -like 'Sürücü*' -and !$_.Derin } | ForEach-Object Id } else { $script:sayfa | ForEach-Object Id | Select-Object -Unique })
     if (!$idler) { return }
     TaramaBaslat $idler { $Durum.Text = Cevir "Liste yeniden tarandı ($(Get-Date -Format HH:mm))."; RaporYaz }
 })
@@ -906,7 +933,10 @@ $HepsiniSec.Add_Click({
 })
 $HizliTara.Add_Click({ TumTarama $false })
 $DerinTara.Add_Click({ TumTarama $true })
-$Ara.Add_TextChanged({ $AraIpucu.Visibility = if ($Ara.Text) { 'Hidden' } else { 'Visible' }; $script:aranan = AramaSade $Ara.Text.Trim(); foreach ($x in $satirlar) { if ($x.Liste) { $x.Acik = $script:aranan -and (AramaSade "$($x.Liste)").Contains($script:aranan) } }; $gorunum.Refresh(); Guncelle })
+$Ara.Add_TextChanged({ $AraIpucu.Visibility = if ($Ara.Text) { 'Hidden' } else { 'Visible' }; $script:aranan = AramaSade $Ara.Text.Trim(); foreach ($x in $satirlar) { if ($x.Liste) { $x.Acik = $script:aranan -and (AramaSade "$($x.Liste)").Contains($script:aranan) } }; $gorunum.Refresh(); Guncelle
+    # Aranan bu sekmede yoksa bulundugu sekme acilir.
+    if ($script:aranan -and $script:sekme -and $script:sayfa -and !$Liste.Items.Count) { ($SekmeSeridi.Children | Where-Object { $s = $_.Tag; $_.Visibility -eq 'Visible' -and ($script:sayfa | Where-Object { SekmeSatiri $_ $s }) } | Select-Object -First 1).IsChecked = $true }
+})
 $Ara.Add_KeyDown({ param($g, $e) if ($e.Key -eq 'Escape') { $Ara.Clear() } })
 $Kayitlar.Add_Click({ Start-Process explorer.exe "`"$KayitKlasoru`"" })
 $SorunBildir.Add_Click({
@@ -959,13 +989,13 @@ $Serit.Add_SizeChanged({ $g = if ($Serit.ActualWidth -lt 990) { 'Collapsed' } el
 ($MenuOgeleri | Where-Object Tag -eq 'Ne Sorunun Var?').Add_Click({ if ($script:sikayet) { SikayetKapat } })
 foreach ($b in $MenuOgeleri) { $b.Add_Checked({
     $x = $this; if ($script:sikayet) { $script:sikayet = $null; TaramaYazisi }; $script:yeniSecilen = $this; GrupAc ($Gruplar | Where-Object { $_.Ogeler -contains $x }); SahneSec
-    $script:secim = $this.Tag; $DiskSeridi.Visibility = if ($script:secim -eq 'Disk') { 'Visible' } else { 'Collapsed' }; $Ara.Clear(); [Windows.Controls.VirtualizingPanel]::SetIsVirtualizingWhenGrouping($Liste, [bool]$AracMenusu[$script:secim]); Sutunlar; $gorunum.Refresh(); $script:menuBekliyor = $true; Guncelle
+    $script:secim = $this.Tag; $script:secilenSekme = ''; $Ara.Clear(); SekmeKur; [Windows.Controls.VirtualizingPanel]::SetIsVirtualizingWhenGrouping($Liste, [bool]$AracMenusu[$script:secim]); Sutunlar; $gorunum.Refresh(); $script:menuBekliyor = $true; Guncelle
     Canlandir $Liste ([Windows.UIElement]::OpacityProperty) 1 220 0
     Canlandir $Liste.RenderTransform ([Windows.Media.TranslateTransform]::XProperty) 0 260 24
 }) }
-$DiskSeridi.Children[0].IsChecked = $true
-foreach ($b in $DiskSeridi.Children) { $b.Add_Checked({
-    $script:diskSekme = $this.Tag; $Ara.Clear(); $gorunum.Refresh(); Guncelle
+foreach ($b in $SekmeSeridi.Children) { $b.MinWidth = 150; $b.Content.Children[1].Margin = '14,0,0,0'; $b.Add_Checked({
+    if ($script:sekmeKuruluyor) { return }
+    $script:sekme = $script:secilenSekme = $this.Tag; $gorunum.Refresh(); Guncelle
     if ($Liste.Items.Count) { $Liste.ScrollIntoView($Liste.Items[0]) }
     Canlandir $Liste ([Windows.UIElement]::OpacityProperty) 1 220 0
 }) }
