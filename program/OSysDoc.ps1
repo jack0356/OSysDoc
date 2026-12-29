@@ -27,19 +27,21 @@ class Satir {
 $Etiket = @{ 'İyi' = 'Sağlam'; 'Orta' = 'Dikkat'; 'Kötü' = 'Acil'; 'Görmezden gelinen' = 'Yoksayılan' }
 function Goster([string]$d) { Cevir $(if ($Etiket[$d]) { $Etiket[$d] } else { $d }) }
 # Renkler koyu temaya gore yazilir; acik temada asagidaki karsiliklari kullanilir. Listede olmayan renk iki temada da aynidir.
+# Pencerede bu renkler kaynaktir (r2B2D30 gibi); TemaRenkleri kaynagi degistirince pencere yeniden acilmadan boyanir.
 $TemaDosyasi = Join-Path $KayitKlasoru 'tema.txt'
 $AcikMi = (Test-Path $TemaDosyasi) -and (Get-Content $TemaDosyasi -TotalCount 1) -eq 'acik'
 $AcikRenk = @{
     '#2B2D30' = '#F3F5F7'; '#232528' = '#E7EBEE'; '#323539' = '#FFFFFF'; '#33363A' = '#FFFFFF'; '#2E3135' = '#DBE1E6'; '#3A3E43' = '#FFFFFF'; '#1D1F22' = '#D5DBE0'   # zeminler
     '#3D4147' = '#DEE4E9'; '#454A50' = '#DEE4E9'; '#4A4E54' = '#C5CCD3'; '#565B61' = '#C5CCD3'; '#55595F' = '#D5DBE0'; '#6A6F76' = '#A9B2BA'; '#8A9098' = '#7A838C'   # dugmeler, cizgiler
     '#E8E8E8' = '#1F2328'; '#F0F0F0' = '#1F2328'; '#C9CDD2' = '#3C434A'; '#B9BEC4' = '#4A525A'; '#9AA0A7' = '#5C656E'; '#8F959C' = '#5C656E'; '#A9C1DC' = '#285B80'   # yazilar
-    '#FEFEFE' = '#000000'; '#F8F8F8' = '#3C434A'; '#FF8A9098' = '#FF7A838C'; '#FFFFFFFF' = '#FF26759B'; '#FF3E4247' = '#FFEDF1F4'; '#00454A50' = '#00EDF1F4'
+    '#FEFEFE' = '#000000'; '#F8F8F8' = '#3C434A'; '#FDFDFD' = '#26759B'; '#3E4247' = '#EDF1F4'; '#1B1D1F' = '#CBD2D8'
     '#F08A84' = '#B3322C'; '#F0923F' = '#B85A0C'; '#6DBB75' = '#2F7D3A'; '#E0C04A' = '#836A0C'; '#C97B3D' = '#D98A4B'; '#C2A83E' = '#D9BE4E'
 }
 function Renk([string]$k) { if ($AcikMi -and $AcikRenk[$k]) { $AcikRenk[$k] } else { $k } }
-# Pencere metnindeki renkleri temaya, sabit yazilari dile cevirir.
+function RenkKaynagi([string]$x) { [regex]::Replace($x, '(?<!Color)=(["''])#([0-9A-F]{6})\1', { param($e) if ($AcikRenk["#$($e.Groups[2].Value)"]) { "=$($e.Groups[1].Value){DynamicResource r$($e.Groups[2].Value)}$($e.Groups[1].Value)" } else { $e.Value } }) }
+# Pencere metnindeki renkleri temaya, sabit yazilari dile cevirir. Renk gecisleri (Color) kaynaktan okuyamaz, o anki temayla yazilir.
 function XamlCevir([string]$x) {
-    if ($AcikMi) { $x = [regex]::Replace($x, '#([0-9A-Fa-f]{8}|[0-9A-Fa-f]{6})\b', { param($e) Renk $e.Value }) }
+    $x = [regex]::Replace((RenkKaynagi $x), '(?<=Color=")#[0-9A-F]{6}(?=")', { param($e) Renk $e.Value })
     if ($Dil -eq 'tr') { return $x }
     [regex]::Replace($x, '(?<= (?:Text|Content|ToolTip|Header|Title|AutomationProperties\.Name)=")[^"{&]+(?=")', { param($e) [Security.SecurityElement]::Escape((Cevir $e.Value)) })
 }
@@ -47,11 +49,11 @@ function XamlCevir([string]$x) {
 # Windows'ta animasyonlar kapatildiysa gecisler de aninda olur.
 $Animasyon = [Windows.SystemParameters]::ClientAreaAnimation
 $Sure = if ($Animasyon) { '0:0:0.16' } else { '0:0:0' }
-function Gecis([string]$Hedef, [string]$Ozellik, [string]$Deger, [string]$Tip = 'Double') {
-    "<BeginStoryboard><Storyboard><${Tip}Animation Storyboard.TargetName='$Hedef' Storyboard.TargetProperty='$Ozellik' To='$Deger' Duration='$Sure'/></Storyboard></BeginStoryboard>"
+function Gecis([string]$Hedef, [string]$Ozellik, [string]$Deger) {
+    "<BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName='$Hedef' Storyboard.TargetProperty='$Ozellik' To='$Deger' Duration='$Sure'/></Storyboard></BeginStoryboard>"
 }
-function Tetik([string]$Kosul, [string]$Hedef, [string]$Ozellik, [string]$Acik, [string]$Kapali, [string]$Tip = 'Double') {
-    "<Trigger Property='$Kosul' Value='True'><Trigger.EnterActions>$(Gecis $Hedef $Ozellik $Acik $Tip)</Trigger.EnterActions><Trigger.ExitActions>$(Gecis $Hedef $Ozellik $Kapali $Tip)</Trigger.ExitActions></Trigger>"
+function Tetik([string]$Kosul, [string]$Hedef, [string]$Ozellik, [string]$Acik, [string]$Kapali) {
+    "<Trigger Property='$Kosul' Value='True'><Trigger.EnterActions>$(Gecis $Hedef $Ozellik $Acik)</Trigger.EnterActions><Trigger.ExitActions>$(Gecis $Hedef $Ozellik $Kapali)</Trigger.ExitActions></Trigger>"
 }
 # Zemin: secili degilken. Canli: seciliyken. SimgeRengi: yalniz derecelerde, secili degilken simgenin rengi.
 function MenuOgesi([string]$Ad, [string]$Simge, [string]$Canli = '#26759B', [string]$SimgeRengi, [string]$Zemin = 'Transparent', [int]$Yan = 0) {
@@ -129,12 +131,13 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
         <Grid Background="Transparent" Width="40" Height="40">
-          <Border x:Name="Kare" Width="20" Height="20" CornerRadius="5" BorderThickness="2" BorderBrush="#8A9098" Background="#2B2D30"/>
+          <Border Width="20" Height="20" CornerRadius="5" BorderThickness="2" BorderBrush="#8A9098" Background="#2B2D30"/>
+          <Border x:Name="Kare" Width="20" Height="20" CornerRadius="5" BorderThickness="2" BorderBrush="#FDFDFD" Opacity="0"/>
           <Border x:Name="Dolu" Width="20" Height="20" CornerRadius="5" Background="#26759B" RenderTransformOrigin="0.5,0.5"><Border.RenderTransform><ScaleTransform ScaleX="0" ScaleY="0"/></Border.RenderTransform>
             <TextBlock Text="&#xE73E;" FontFamily="{StaticResource Simge}" FontSize="13" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
         </Grid>
         <ControlTemplate.Triggers>
-          $(Tetik IsMouseOver Kare '(Border.BorderBrush).(SolidColorBrush.Color)' '#FFFFFFFF' '#FF8A9098' Color)
+          $(Tetik IsMouseOver Kare Opacity 1 0)
           $(Tetik IsChecked Dolu '(UIElement.RenderTransform).(ScaleTransform.ScaleX)' 1 0)
           $(Tetik IsChecked Dolu '(UIElement.RenderTransform).(ScaleTransform.ScaleY)' 1 0)
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
@@ -142,8 +145,8 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
     <Style TargetType="ListViewItem">
       <Setter Property="Foreground" Value="#E8E8E8"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="VerticalContentAlignment" Value="Top"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListViewItem">
-        <Border x:Name="Kutu" Background="#00454A50" CornerRadius="6" Padding="0,6"><GridViewRowPresenter Content="{TemplateBinding Content}" Columns="{TemplateBinding GridView.ColumnCollection}" VerticalAlignment="Center"/></Border>
-        <ControlTemplate.Triggers>$(Tetik IsMouseOver Kutu '(Border.Background).(SolidColorBrush.Color)' '#FF3E4247' '#00454A50' Color)</ControlTemplate.Triggers>
+        <Grid Background="Transparent"><Border x:Name="Kutu" Background="#3E4247" CornerRadius="6" Opacity="0"/><GridViewRowPresenter Margin="0,6" Content="{TemplateBinding Content}" Columns="{TemplateBinding GridView.ColumnCollection}" VerticalAlignment="Center"/></Grid>
+        <ControlTemplate.Triggers>$(Tetik IsMouseOver Kutu Opacity 1 0)</ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
       <Style.Triggers><DataTrigger Binding="{Binding Liste}" Value="{x:Null}"><Setter Property="VerticalContentAlignment" Value="Center"/></DataTrigger></Style.Triggers>
     </Style>
@@ -162,14 +165,14 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
         <TextBlock x:Name="Im" Text="&#xE73E;" FontFamily="{StaticResource Simge}" FontSize="12" Width="22" VerticalAlignment="Center" Opacity="0"/><ContentPresenter ContentSource="Header"/></StackPanel></Border>
         <ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Zemin" Property="Background" Value="#3D4147"/></Trigger><Trigger Property="IsChecked" Value="True"><Setter TargetName="Im" Property="Opacity" Value="1"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
   </Window.Resources>
-  <Grid>
+  <Grid x:Name="Tuval">
   <Grid x:Name="Govde" RenderTransformOrigin="0.5,0.5"><Grid.RenderTransform><ScaleTransform/></Grid.RenderTransform>
     <Grid.ColumnDefinitions><ColumnDefinition Width="224"/><ColumnDefinition/></Grid.ColumnDefinitions>
     <Border Background="#232528"><DockPanel Margin="14,20,14,16">
       <Image x:Name="Logo" DockPanel.Dock="Top" Width="192" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,0,4" HorizontalAlignment="Center" AutomationProperties.Name="OSysDoc"/>
       <TextBlock DockPanel.Dock="Top" HorizontalAlignment="Center" Margin="0,0,0,12" FontSize="12" Foreground="#9AA0A7" Text="Sürüm $Surum beta"/>
-      <DockPanel DockPanel.Dock="Bottom"><Button x:Name="DilDugme" Uid="&#xE774;" DockPanel.Dock="Right" Padding="9,9" Margin="6,0,0,0" ToolTip="Dil değişince program yeniden açılır."/><Button x:Name="TemaDugme" DockPanel.Dock="Right" Content="&#x$(if ($AcikMi) { 'E708' } else { 'E706' });" FontFamily="{StaticResource Simge}" FontSize="15" Padding="9,9" Margin="6,0,0,0" AutomationProperties.Name="Tema" ToolTip="$(if ($AcikMi) { 'Koyu temaya geç. Program yeniden açılır.' } else { 'Açık temaya geç. Program yeniden açılır.' })"/><Button x:Name="Kayitlar" Content="Kayıtlar" Padding="6,9"/></DockPanel>
-      <Grid x:Name="MenuAlani"><ContentControl x:Name="SahneYeri" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,10" IsHitTestVisible="False" Focusable="False"/>
+      <DockPanel DockPanel.Dock="Bottom"><Button x:Name="DilDugme" Uid="&#xE774;" DockPanel.Dock="Right" Padding="9,9" Margin="6,0,0,0" ToolTip="Dil değişince program yeniden açılır."/><Button x:Name="TemaDugme" DockPanel.Dock="Right" FontFamily="{StaticResource Simge}" FontSize="15" Padding="9,9" Margin="6,0,0,0" AutomationProperties.Name="Tema"/><Button x:Name="Kayitlar" Content="Kayıtlar" Padding="6,9"/></DockPanel>
+      <Grid x:Name="MenuAlani">
       <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="-8,-6"><StackPanel x:Name="Filtreler" Margin="8,6" VerticalAlignment="Top">
         $(GrupBasligi 'Sağlık' E95E -Altsiz)
         $(GrupBasligi 'Teşhis' E9D9)
@@ -194,7 +197,14 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
           $(MenuOgesi 'Güvenlik Duvarı' EA18)
           $(MenuOgesi 'Geri Al' E7A7)
         </StackPanel></StackPanel>
-      </StackPanel></ScrollViewer></Grid>
+      </StackPanel></ScrollViewer>
+      <Button x:Name="SahneYeri" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,10" Visibility="Collapsed" AutomationProperties.Name="Ustayla konuş">
+        <Button.Template><ControlTemplate TargetType="Button"><Grid Background="Transparent"><ContentPresenter/></Grid></ControlTemplate></Button.Template></Button>
+      <Popup x:Name="Balon" PlacementTarget="{Binding ElementName=SahneYeri}" Placement="Right" HorizontalOffset="-14" VerticalOffset="-6" AllowsTransparency="True" PopupAnimation="Fade">
+        <Grid MaxWidth="330"><Path Data="M14,26 L0,40 L14,46 Z" Fill="#3D4147"/>
+          <Border Background="#3D4147" CornerRadius="10" Padding="16,12" Margin="13,0,0,0" MinWidth="170" MinHeight="58"><StackPanel VerticalAlignment="Center">
+            <TextBlock x:Name="BalonYazi" TextWrapping="Wrap" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" Foreground="#F0F0F0"/>
+            <Button x:Name="BalonDugme" Background="#26759B" Foreground="White" Padding="12,5" Margin="0,10,0,0" HorizontalAlignment="Left"/></StackPanel></Border></Grid></Popup></Grid>
     </DockPanel></Border>
     <DockPanel Grid.Column="1" Margin="22,18,18,16">
       <DockPanel DockPanel.Dock="Top">
@@ -215,7 +225,7 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
       </DockPanel>
       <Grid DockPanel.Dock="Top" Height="56" Margin="0,4,0,8">
         <Canvas x:Name="Nabiz"/>
-        <Canvas ClipToBounds="True"><Ellipse x:Name="Benek" Canvas.Left="0" Width="8" Height="8" Fill="#F8F8F8" Canvas.Top="26" Visibility="Hidden"/></Canvas>
+        <Canvas ClipToBounds="True"><Ellipse x:Name="Benek" Canvas.Left="0" Width="8" Height="8" Fill="#F8F8F8" Canvas.Top="26" Visibility="Hidden" RenderTransformOrigin="0.5,0.5"><Ellipse.RenderTransform><ScaleTransform/></Ellipse.RenderTransform></Ellipse></Canvas>
       </Grid>
       <UniformGrid x:Name="Serit" DockPanel.Dock="Top" Rows="1" Margin="-4,0,-4,6">
         <UniformGrid.Resources><Style TargetType="RadioButton" BasedOn="{StaticResource {x:Type RadioButton}}"><Setter Property="Padding" Value="11,6,12,6"/><Setter Property="FontSize" Value="13"/></Style></UniformGrid.Resources>
@@ -339,7 +349,13 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
 </Window>
 "@
 $w = [Windows.Markup.XamlReader]::Load((New-Object Xml.XmlNodeReader $xaml))
-foreach ($n in 'Filtreler','HizliTara','DerinTara','TumunuOnar','Kayitlar','DilDugme','TemaDugme','Baslik','Durum','Nabiz','Benek','Logo','SeciliOnar','SecimYazi','ListeTara','HepsiniSec','Govde','Karsilama','KFon','Sahne','Nefes','Halka','Cember','Mercek','KYazi','KBaslik','KAlt','KLogo','Duman','Liste','Serit','SekmeSeridi','MenuAlani','SahneYeri','SorunBildir','Haftalik','Cam1','Cam2','Ara','AraYeri','AraIpucu','KonsolSatiri','KonsolPaneli','KonsolYeri','KonsolBaslik','KonsolDurdur') { Set-Variable $n $w.FindName($n) }
+foreach ($n in 'Filtreler','HizliTara','DerinTara','TumunuOnar','Kayitlar','DilDugme','TemaDugme','Baslik','Durum','Nabiz','Benek','Tuval','Balon','BalonYazi','BalonDugme','Logo','SeciliOnar','SecimYazi','ListeTara','HepsiniSec','Govde','Karsilama','KFon','Sahne','Nefes','Halka','Cember','Mercek','KYazi','KBaslik','KAlt','KLogo','Duman','Liste','Serit','SekmeSeridi','MenuAlani','SahneYeri','SorunBildir','Haftalik','Cam1','Cam2','Ara','AraYeri','AraIpucu','KonsolSatiri','KonsolPaneli','KonsolYeri','KonsolBaslik','KonsolDurdur') { Set-Variable $n $w.FindName($n) }
+
+function TemaRenkleri {
+    foreach ($k in $AcikRenk.Keys) { $f = [Windows.Media.SolidColorBrush]::new([Windows.Media.ColorConverter]::ConvertFromString((Renk $k))); $f.Freeze(); $w.Resources["r$($k.Substring(1))"] = $f.PSObject.BaseObject }
+    $TemaDugme.Content = [string][char]$(if ($AcikMi) { 0xE708 } else { 0xE706 }); $TemaDugme.ToolTip = Cevir $(if ($AcikMi) { 'Koyu temaya geç.' } else { 'Açık temaya geç.' })
+}
+TemaRenkleri
 
 $satirlar = New-Object 'Collections.ObjectModel.ObservableCollection[object]'
 $gorunum = [Windows.Data.CollectionViewSource]::GetDefaultView($satirlar)
@@ -536,45 +552,88 @@ function Hareket {
 }
 # Her kontrol bir atim: renk ve yukseklik o kontroldeki en kotu dereceyi gosterir.
 $Atim = @{ 'İyi' = 8, '#5F9A64', 0; 'Bilinmiyor' = 4, '#C2A83E', 1; 'Orta' = 16, '#C97B3D', 2; 'Kötü' = 26, '#C9524D', 3 }   # yukseklik, renk, agirlik
+# Atim bicimleri: (yatay oran, yukseklik carpani) ciftleri.
+$AtimBicimi = @{
+    Klasik = .14, 0, .21, .2, .28, 0, .36, -.16, .45, 1, .54, -.5, .6, 0, .72, .3, .84, 0; Cift = .1, 0, .2, .75, .28, -.35, .36, 0, .5, 1, .6, -.55, .68, 0
+    Dalga = .08, .3, .17, .72, .27, 1, .37, .72, .46, 0, .55, -.5, .64, -.68, .73, -.5, .84, 0; Yanki = .1, 0, .2, 1, .3, -.72, .4, .5, .5, -.34, .6, .22, .7, -.1, .8, 0; Testere = .08, 0, .18, .55, .25, -.3, .38, 1, .46, -.6, .58, .7, .66, -.35, .78, .3, .86, 0
+}
+# Ritimler sirayla gelir, bes turda bir bastan baslar; araliklar, yukseklikler ve bicimler her turda yeniden kurayla secilir.
+# Aralik: atim genisliginin en az ve en cok kati. Hiz: topun hizi. Ara: saglam bir atimin duraklama olasiligi.
+$Ritimler = @{ Bicim = 'Klasik'; Aralik = .75, 1.25; Hiz = 1; Ara = 0 }, @{ Bicim = 'Cift', 'Klasik'; Aralik = .4, 1.7; Hiz = 1.35; Ara = .1 }, @{ Bicim = 'Dalga', 'Yanki'; Aralik = .7, 1.8; Hiz = .85; Ara = .15 },
+    @{ Bicim = 'Klasik', 'Testere'; Aralik = .3, 2.4; Hiz = 1.1; Ara = .35 }, @{ Bicim = 'Klasik', 'Cift', 'Dalga', 'Yanki', 'Testere'; Aralik = .3, 2; Hiz = 1.2; Ara = .15 }
+$script:nabizDerece = @(); $script:nabizSayisi = 0; $script:nabizNoktalari = @(); $script:tepeler = @(); $script:akan = $false; $script:ritimNo = 0; $NabizIzi = 420; $Zar = New-Object Random
+function Kura([double]$Az, [double]$Cok) { $Az + $Zar.NextDouble() * ($Cok - $Az) }
 function NabizCiz {
-    $en = $Nabiz.ActualWidth; $orta = 30; $Nabiz.Children.Clear()
     $enKotu = [ordered]@{}
     foreach ($x in $satirlar | Sort-Object { $KontrolSirasi[$_.Id] }) {
         if ($x.Arac) { continue }
         $d = if ($x.Gizli) { 'İyi' } else { $x.Derece }
         if (!$enKotu.Contains($x.Id) -or $Atim[$d][2] -gt $Atim[$enKotu[$x.Id]][2]) { $enKotu[$x.Id] = $d }
     }
-    $adim = $en / [Math]::Max(1, [Math]::Max($script:nabizAdet, $enKotu.Count)); $x0 = 0.0
-    $parcalar = @(foreach ($d in $enKotu.Values) {
-        $a = $Atim[$d][0]
-        , @($Atim[$d][1], @($x0, $orta, ($x0 + $adim * .3), $orta, ($x0 + $adim * .45), ($orta - $a), ($x0 + $adim * .6), ($orta + $a * .5), ($x0 + $adim * .72), $orta, ($x0 + $adim), $orta))
-        $x0 += $adim
-    }) + , @((Renk '#4A4E54'), @($x0, $orta, $en, $orta))
-    foreach ($p in $parcalar) {
-        $c = New-Object Windows.Shapes.Polyline; $c.Stroke = $p[0]; $c.StrokeThickness = 2; $c.StrokeLineJoin = 'Round'
-        for ($i = 0; $i -lt $p[1].Count; $i += 2) { $c.Points.Add([Windows.Point]::new($p[1][$i], $p[1][$i + 1])) }
-        [void]$Nabiz.Children.Add($c)
+    $script:nabizDerece = @($enKotu.Values); $script:nabizSayisi = $enKotu.Count
+    if ($script:akan -and (NabizAkmali)) { return }   # yeni sonuc siradaki turda cizilir
+    NabizDuz; NabizAk
+}
+# Ritim verilmezse atimlar esit aralikla dizilir: tarama surerken cizgi boyle uzar.
+function NabizKur($Ritim) {
+    $en = $Nabiz.ActualWidth; $orta = 30; $n = $script:nabizDerece.Count; $Nabiz.Children.Clear(); $x0 = 0.0; $script:tepeler = @(); $ust = New-Object Collections.Generic.List[double]
+    $pay = @(foreach ($d in $script:nabizDerece) { if ($Ritim) { (Kura $Ritim.Aralik[0] $Ritim.Aralik[1]) * $(if ($d -in 'Orta','Kötü') { 1.5 } else { 1 }) } else { 1 } })
+    # Ucte iki olasilikla saglam atimlardan biri kalp cizer.
+    $kalp = -1; if ($Ritim -and (Kura 0 3) -lt 2) { $iyiler = @(for ($i = 0; $i -lt $n; $i++) { if ($script:nabizDerece[$i] -eq 'İyi') { $i } }); if ($iyiler) { $kalp = $iyiler[$Zar.Next($iyiler.Count)]; $pay[$kalp] = [Math]::Max(1, $n / 24) } }
+    $birim = if ($Ritim) { $en / [Math]::Max(1, ($pay | Measure-Object -Sum).Sum) } else { $en / [Math]::Max(1, [Math]::Max($script:nabizAdet, $n)) }
+    for ($i = 0; $i -lt $n; $i++) {
+        $d = $script:nabizDerece[$i]; $gen = $pay[$i] * $birim; $a = $Atim[$d][0]; $p = New-Object Collections.Generic.List[double]; $p.AddRange([double[]]@($x0, $orta)); $alt = $null
+        if ($i -eq $kalp) {
+            $m = $x0 + $gen / 2; $b = [Math]::Min(20, $gen * .42); $alt = New-Object Collections.Generic.List[double]; $alt.AddRange([double[]]@(($m - $b), $orta))
+            foreach ($k in @(-1, 0), @(-.98, .4), @(-.82, .74), @(-.55, .9), @(-.28, .78), @(-.08, .5), @(0, .3), @(.08, .5), @(.28, .78), @(.55, .9), @(.82, .74), @(.98, .4), @(1, 0)) { $p.AddRange([double[]]@(($m + $k[0] * $b), ($orta - $k[1] * $b))) }
+            foreach ($k in @(-.8, -.42), @(-.4, -.84), @(0, -1.15), @(.4, -.84), @(.8, -.42), @(1, 0)) { $alt.AddRange([double[]]@(($m + $k[0] * $b), ($orta - $k[1] * $b))) }
+            $script:tepeler += , @(($m - $b * .55), 1.9); $script:tepeler += , @(($m + $b * .55), 1.9)
+        }
+        elseif (!$Ritim -or $d -ne 'İyi' -or (Kura 0 1) -ge $Ritim.Ara) {
+            # Derece her turda okunsun: saglam hep alcak, acil hep yuksek kalir.
+            if ($Ritim) { $a *= if ($d -eq 'İyi') { Kura .55 1.7 } elseif ($d -eq 'Kötü') { Kura .9 1 } else { Kura .9 1.15 } }
+            $bicim = $AtimBicimi[$(if ($Ritim) { @($Ritim.Bicim)[$Zar.Next(@($Ritim.Bicim).Count)] } else { 'Klasik' })]
+            for ($k = 0; $k -lt $bicim.Count; $k += 2) { $p.AddRange([double[]]@(($x0 + $bicim[$k] * $gen), ($orta - $bicim[$k + 1] * $a))); if ($bicim[$k + 1] -eq 1) { $script:tepeler += , @(($x0 + $bicim[$k] * $gen), (1 + $a / 20)) } }
+        }
+        $x0 += $gen; $p.AddRange([double[]]@($x0, $orta)); $ust.AddRange($p)
+        foreach ($c in $p, $alt) { if ($c) { NabizCizgi $c $Atim[$d][1] } }
     }
-    $script:nabizSayisi = $enKotu.Count; $script:nabizNoktalari = $parcalar | ForEach-Object { , $_[1] }
-    NabizAk
-    if (!$script:akan) { if ($script:tarama.Count) { $Benek.Visibility = 'Visible'; Canlandir $Benek ([Windows.Controls.Canvas]::LeftProperty) ([Math]::Max(0, $x0 - 4)) 200 } else { $Benek.Visibility = 'Hidden' } }
+    if ($x0 -lt $en - 1) { NabizCizgi @($x0, $orta, $en, $orta) '#4A4E54'; $ust.AddRange([double[]]@($x0, $orta, $en, $orta)) }
+    $script:nabizNoktalari = $ust; $script:nabizSonu = $x0
+}
+function NabizCizgi($p, [string]$r) {
+    $c = New-Object Windows.Shapes.Polyline; $c.StrokeThickness = 2; $c.StrokeLineJoin = 'Round'
+    if ($AcikRenk[$r] -and $r -eq '#4A4E54') { $c.SetResourceReference([Windows.Shapes.Shape]::StrokeProperty, "r$($r.Substring(1))") } else { $c.Stroke = $r }
+    for ($i = 0; $i -lt $p.Count; $i += 2) { $c.Points.Add([Windows.Point]::new($p[$i], $p[$i + 1])) }
+    [void]$Nabiz.Children.Add($c)
+}
+function NabizDuz {
+    $script:akan = $false; $nabizSaati.Stop(); $Nabiz.OpacityMask = $null
+    foreach ($o in [Windows.Controls.Canvas]::LeftProperty, [Windows.Controls.Canvas]::TopProperty) { $Benek.BeginAnimation($o, $null) }; foreach ($o in $OlcekX, $OlcekY) { $Benek.RenderTransform.BeginAnimation($o, $null) }
+    NabizKur; $Benek.Visibility = if ($script:tarama.Count) { 'Visible' } else { 'Hidden' }
+    if ($script:tarama.Count) { Canlandir $Benek ([Windows.Controls.Canvas]::LeftProperty) ([Math]::Max(0, $script:nabizSonu - 4)) 200 }
 }
 # Cizgi tamamlaninca top onu cizerek gezer, arkasinda kalan iz soner. Pencere simge durumundayken durur.
-$script:nabizSayisi = 0; $script:nabizNoktalari = @(); $script:akan = ''; $NabizIzi = 420
+function NabizAkmali { $Animasyon -and $Nabiz.ActualWidth -and $script:nabizDerece.Count -and $w.WindowState -ne 'Minimized' -and ($script:onarim -or $script:sira.Count -or $script:tarama.Dolu -notcontains $false) }
 function NabizAk {
-    $en = $Nabiz.ActualWidth; $sol = [Windows.Controls.Canvas]::LeftProperty; $ust = [Windows.Controls.Canvas]::TopProperty
-    $yeni = if ($Animasyon -and $en -and $script:nabizSayisi -and $w.WindowState -ne 'Minimized' -and ($script:onarim -or $script:sira.Count -or $script:tarama.Dolu -notcontains $false)) { "$($script:nabizNoktalari | ForEach-Object { $_ })" } else { '' }
-    if ($yeni -eq $script:akan) { return }
-    $script:akan = $yeni
-    if (!$yeni) { $Nabiz.OpacityMask = $null; $Benek.Visibility = 'Hidden'; foreach ($o in $sol, $ust) { $Benek.BeginAnimation($o, $null) }; Canlandir $Nabiz $Saydamlik 1 500 0; return }
-    $yol = $en + $NabizIzi; $ms = [int]($yol / .24)
+    $olsun = [bool](NabizAkmali); if ($olsun -eq $script:akan) { return }
+    if ($olsun) { $script:akan = $true; NabizTuru } else { NabizDuz; Canlandir $Nabiz $Saydamlik 1 500 0 }
+}
+# Bir tur: yeni ritimle cizer, top gecer; iz tamamen sonunce sira oburune gelir.
+function NabizTuru {
+    $ritim = $Ritimler[$script:ritimNo % $Ritimler.Count]; $script:ritimNo++; NabizKur $ritim
+    $en = $Nabiz.ActualWidth; $yol = $en + $NabizIzi; $ms = [int]($yol / .24 / $ritim.Hiz)
     $m = New-Object Windows.Media.LinearGradientBrush; $m.MappingMode = 'Absolute'; $m.StartPoint = [Windows.Point]::new(-$NabizIzi, 0); $m.EndPoint = [Windows.Point]::new(0, 0); $m.Transform = New-Object Windows.Media.TranslateTransform
     foreach ($g in @('#00FFFFFF', 0), @('#FFFFFFFF', .85), @('#FFFFFFFF', 1), @('#00FFFFFF', 1)) { $m.GradientStops.Add((New-Object Windows.Media.GradientStop ([Windows.Media.ColorConverter]::ConvertFromString($g[0])), $g[1])) }
-    $a = New-Object Windows.Media.Animation.DoubleAnimationUsingKeyFrames; $a.Duration = [Windows.Duration][TimeSpan]::FromMilliseconds($ms); $a.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever
-    foreach ($p in $script:nabizNoktalari) { for ($i = 0; $i -lt $p.Count; $i += 2) { [void]$a.KeyFrames.Add((New-Object Windows.Media.Animation.LinearDoubleKeyFrame ($p[$i + 1] - 4), ([Windows.Media.Animation.KeyTime]::FromPercent($p[$i] / $yol)))) } }
-    $Nabiz.OpacityMask = $m; $Benek.Visibility = 'Visible'
-    Canlandir $m.Transform $KaymaX $yol $ms 0 -Surekli; Canlandir $Benek $sol ($yol - 4) $ms -4 -Surekli; $Benek.BeginAnimation($ust, $a)
+    $sure = [Windows.Duration][TimeSpan]::FromMilliseconds($ms); $a = New-Object Windows.Media.Animation.DoubleAnimationUsingKeyFrames; $a.Duration = $sure; $b = New-Object Windows.Media.Animation.DoubleAnimationUsingKeyFrames; $b.Duration = $sure
+    $p = $script:nabizNoktalari; for ($i = 0; $i -lt $p.Count; $i += 2) { [void]$a.KeyFrames.Add((New-Object Windows.Media.Animation.LinearDoubleKeyFrame ($p[$i + 1] - 4), ([Windows.Media.Animation.KeyTime]::FromPercent($p[$i] / $yol)))) }
+    # Top her tepede, atimin yuksekligi kadar buyuyup kuculur.
+    $son = 0; foreach ($t in $script:tepeler) { foreach ($k in @(-7, 1), @(0, $t[1]), @(9, 1)) { $yer = [Math]::Max($son, ($t[0] + $k[0]) / $yol); $son = $yer; [void]$b.KeyFrames.Add((New-Object Windows.Media.Animation.LinearDoubleKeyFrame $k[1], ([Windows.Media.Animation.KeyTime]::FromPercent($yer)))) } }
+    $Nabiz.OpacityMask = $m; $Benek.Visibility = 'Visible'; $sol = New-Object Windows.Media.Animation.DoubleAnimation -4, ($yol - 4), $sure; $kay = New-Object Windows.Media.Animation.DoubleAnimation 0, $yol, $sure
+    $m.Transform.BeginAnimation($KaymaX, $kay); $Benek.BeginAnimation([Windows.Controls.Canvas]::LeftProperty, $sol); $Benek.BeginAnimation([Windows.Controls.Canvas]::TopProperty, $a); foreach ($o in $OlcekX, $OlcekY) { $Benek.RenderTransform.BeginAnimation($o, $b) }
+    $nabizSaati.Interval = [TimeSpan]::FromMilliseconds($ms); $nabizSaati.Start()
 }
+$nabizSaati = New-Object Windows.Threading.DispatcherTimer; $nabizSaati.Add_Tick({ $nabizSaati.Stop(); if ($script:akan) { NabizTuru } })
 # ---- ACILIS: bilesenler yuklenirken gezinen buyutec ve dolan halka, sonra patlama
 $Saydamlik = [Windows.UIElement]::OpacityProperty
 $OlcekX = [Windows.Media.ScaleTransform]::ScaleXProperty; $OlcekY = [Windows.Media.ScaleTransform]::ScaleYProperty
@@ -972,9 +1031,23 @@ HaftalikYaz
 # Dil menusu. Yazilarin hepsi degissin diye program yeniden acilir.
 $BuDosya = $PSCommandPath
 function YenidenAc { Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$BuDosya`"$(if ($Yoneticisiz) { ' -Yoneticisiz' })"; $w.Close() }
+# Pencerenin o anki resmi uste konur, renkler altta degisir, resim soner: butun renkler ayni anda yumusakca gecer.
 $TemaDugme.Add_Click({
-    if ($script:onarim -or $script:sira.Count) { $Durum.Text = Cevir 'Süren iş bitince temayı değiştirebilirsin.'; return }
-    Set-Content $TemaDosyasi $(if ($AcikMi) { 'koyu' } else { 'acik' }); YenidenAc
+    if ($Animasyon) {
+        $o = [Windows.PresentationSource]::FromVisual($w).CompositionTarget.TransformToDevice.M11; $en = $Tuval.ActualWidth; $boy = $Tuval.ActualHeight
+        $zemin = New-Object Windows.Media.DrawingVisual; $c = $zemin.RenderOpen(); $c.DrawRectangle($w.Background, $null, [Windows.Rect]::new(0, 0, $en, $boy)); $c.Close()
+        $r = New-Object Windows.Media.Imaging.RenderTargetBitmap ([int][Math]::Ceiling($en * $o)), ([int][Math]::Ceiling($boy * $o)), (96 * $o), (96 * $o), ([Windows.Media.PixelFormats]::Pbgra32)
+        $r.Render($zemin); $r.Render($Tuval); $r.Freeze()
+        if ($script:perdeResmi) { $Tuval.Children.Remove($script:perdeResmi) }
+        $script:perdeResmi = New-Object Windows.Controls.Image; $script:perdeResmi.Source = $r; $script:perdeResmi.Stretch = 'None'; $script:perdeResmi.HorizontalAlignment = 'Left'; $script:perdeResmi.VerticalAlignment = 'Top'; $script:perdeResmi.IsHitTestVisible = $false
+        [void]$Tuval.Children.Add($script:perdeResmi)
+        $a = New-Object Windows.Media.Animation.DoubleAnimation 1, 0, ([Windows.Duration][TimeSpan]::FromMilliseconds(450)); $a.EasingFunction = New-Object Windows.Media.Animation.SineEase; $a.EasingFunction.EasingMode = 'EaseInOut'
+        $a.Add_Completed({ $Tuval.Children.Remove($script:perdeResmi); $script:perdeResmi = $null })
+    }
+    $script:AcikMi = !$AcikMi; Set-Content $TemaDosyasi $(if ($AcikMi) { 'acik' } else { 'koyu' })
+    TemaRenkleri; BaslikRengi
+    GrupAc ($Gruplar | Where-Object { $_.Panel -ne $Serit -and $_.Panel.Visibility -eq 'Visible' })
+    if ($Animasyon) { $script:perdeResmi.BeginAnimation($Saydamlik, $a) }
 })
 $DilDugme.Content = $Dil.ToUpperInvariant()
 $DilMenusu = New-Object Windows.Controls.ContextMenu; $DilMenusu.PlacementTarget = $DilDugme; $DilMenusu.Placement = 'Top'
@@ -1015,7 +1088,7 @@ foreach ($b in $SekmeSeridi.Children) { $b.MinWidth = 150; $b.Content.Children[1
     if ($Liste.Items.Count) { $Liste.ScrollIntoView($Liste.Items[0]) }
     Canlandir $Liste ([Windows.UIElement]::OpacityProperty) 1 220 0
 }) }
-$Nabiz.Add_SizeChanged({ NabizCiz })
+$Nabiz.Add_SizeChanged({ $script:akan = $false; NabizCiz })
 # Sutunlar pencereyle birlikte genisler.
 $Liste.Add_SizeChanged({ Sutunlar })
 $MasaustuUyarisi = 'Bazı güncellemelerde masaüstü ve görev çubuğu kısa süre kaybolur, açık klasör pencereleri kapanır. Geri gelmezse OSysDoc yeniden açar.'
@@ -1065,16 +1138,16 @@ $isaretle = [Windows.RoutedEventHandler]{
 }
 foreach ($o in [Windows.Controls.Primitives.ToggleButton]::CheckedEvent, [Windows.Controls.Primitives.ToggleButton]::UncheckedEvent) { $Liste.AddHandler($o, $isaretle) }
 
-# Sol alttaki bos alanda acik grubun uc bolumluk hikayesi sirayla oynar. Yer dar ise gizlenir; ne zaman durdugu Hareket'te.
-$SahneAdlari = 'SSaglik', 'STeshis', 'SBakim', 'SSistem'; $script:oynayan = ''; $script:bolum = 1; $sahneler = @{}
+# Sol alttaki bos alanda acik grubun bes bolumluk hikayesi sirayla oynar. Yer dar ise gizlenir; ne zaman durdugu Hareket'te.
+$SahneAdlari = 'SSaglik', 'STeshis', 'SBakim', 'SSistem'; $BolumSayisi = 5; $script:oynayan = ''; $script:bolum = 1; $sahneler = @{}
+$Selamlar = @{ SSaglik = 'SelamDoktor'; STeshis = 'SelamDoktor'; SBakim = 'SelamUsta'; SSistem = 'SelamTeknisyen' }; $script:selam = $false   # selam: isci su an hikayeyi birakmis el salliyor
 function SahneAl {
-    $ad = "$($script:oynayan)$($script:bolum)"
+    $ad = if ($script:selam) { $Selamlar[$script:oynayan] } else { "$($script:oynayan)$($script:bolum)" }
     if (!$sahneler[$ad]) {
-        $x = [IO.File]::ReadAllText((Join-Path $PSScriptRoot "Sahneler\$ad.xaml")); foreach ($k in '#232528', '#1B1D1F') { $x = $x.Replace($k, $(if ($k -eq '#1B1D1F' -and $AcikMi) { '#CBD2D8' } else { Renk $k })) }   # menunun zemini ve yerdeki golge
-        $g = [Windows.Markup.XamlReader]::Parse($x)
+        $g = [Windows.Markup.XamlReader]::Parse((RenkKaynagi ([IO.File]::ReadAllText((Join-Path $PSScriptRoot "Sahneler\$ad.xaml")))))
         $f = $g.Resources["${ad}Film"]; $sahneler[$ad] = @{ Gorsel = $g; Film = $f }
-        # Durdurulunca da haber gelebilir; yalniz kendi suresini dolduran film siradakine gecirir.
-        $f.Add_Completed({ param($saat) if ($saat.CurrentState -eq 'Filling') { SahneBitir; $script:bolum = $script:bolum % 3 + 1; SahneBaslat } })
+        # Durdurulunca da haber gelebilir; yalniz kendi suresini dolduran film siradakine gecirir. El sallama, balon kapanana dek yinelenir.
+        $f.Add_Completed({ param($saat) if ($saat.CurrentState -eq 'Filling') { SahneBitir; if (!$script:selam) { $script:bolum = $script:bolum % $BolumSayisi + 1 }; SahneBaslat } })
     }
     $sahneler[$ad]
 }
@@ -1085,15 +1158,64 @@ function SahneSec {
     $yer = $MenuAlani.ActualHeight - $Filtreler.ActualHeight - 14; $yeni = ''
     for ($i = 0; $i -lt $Gruplar.Count; $i++) { if ($Gruplar[$i].Ogeler.IsChecked -contains $true -and !$yeni) { $yeni = $SahneAdlari[$i] }; if ($i -and $Gruplar[$i].Panel.Visibility -eq 'Visible') { $yeni = $SahneAdlari[$i]; break } }
     if ($yer -lt 80) { $yeni = '' }
-    $SahneYeri.Height = [Math]::Max(0, [Math]::Min(150, $yer))
+    $SahneYeri.Height = [Math]::Max(0, [Math]::Min(150, $yer)); $SahneYeri.Visibility = if ($yeni) { 'Visible' } else { 'Collapsed' }
     if ($yeni -eq $script:oynayan) { return }
-    SahneBitir; $script:oynayan = $yeni; $script:bolum = 1
+    BalonKapat; SahneBitir; $script:oynayan = $yeni; $script:bolum = 1; $script:soz = 0
     if ($yeni) { SahneBaslat; Canlandir $SahneYeri $Saydamlik 1 350 0 }
 }
 function SahneOynat([bool]$Oynat) {
     if (!$script:oynayan -or !$Animasyon) { return }
     $s = SahneAl; if ($Oynat) { $s.Film.Resume($s.Gorsel) } else { $s.Film.Pause($s.Gorsel) }
 }
+# Isciye tiklayinca hikayeyi birakir, el sallar ve o anki duruma gore konusur; her tiklamada sozu degisir. Hicbir onarimi baslatmaz, yalniz menu acar.
+$script:soz = 0; $script:sozMenusu = ''
+function Sozler {   # (metin, acilacak menu)
+    $acil = @($satirlar | Where-Object { !$_.Gizli -and !$_.Arac -and $_.Derece -eq 'Kötü' }).Count; $dikkat = @($satirlar | Where-Object { !$_.Gizli -and !$_.Arac -and $_.Derece -eq 'Orta' }).Count; $saat = (Get-Date).Hour
+    $selam = if ($saat -lt 5) { 'İyi geceler!' } elseif ($saat -lt 12) { 'Günaydın!' } elseif ($saat -lt 18) { 'İyi günler!' } else { 'İyi akşamlar!' }
+    $selam = "$(Cevir $selam) "
+    if ($script:onarim) { , @("$selam$(Cevir "Şu an bununla uğraşıyorum: $($script:onarim.Satir.Ad)")", '') }
+    elseif ($script:tarama.Count) { , @("$selam$(Cevir "Şu an buna bakıyorum: $($script:tarama[0].Ad)")", '') }
+    elseif ($acil) { , @("$selam$(Cevir "$acil acil sorun buldum. Önce onlara bakalım.")", 'Kötü') }
+    elseif ($dikkat) { , @("$selam$(Cevir "Acil bir şey yok ama $dikkat konu dikkat istiyor.")", 'Orta') }
+    else { , @("$selam$(Cevir 'Bilgisayarın sağlıklı görünüyor.')", '') }
+    switch ($script:oynayan) {
+        'SSaglik' {
+            , @((Cevir 'Tarama hiçbir şeyi değiştirmez, yalnız bakarım. Onarımı sen istemeden başlatmam.'), '')
+            $s = [Diagnostics.Stopwatch]::GetTimestamp() / [Diagnostics.Stopwatch]::Frequency; if ($s -ge 172800) { , @((Cevir "Bilgisayarın $([int][Math]::Floor($s / 86400)) gündür açık. Arada bir yeniden başlatmak iyi gelir."), '') } else { , @((Cevir "Bilgisayarın $([int][Math]::Max(1, [Math]::Floor($s / 3600))) saattir açık."), '') }
+        }
+        'STeshis' {
+            , @((Cevir 'Bir şikâyetin mi var? Listeden seç, sebebini birlikte arayalım.'), 'Ne Sorunun Var?')
+            , @((Cevir 'Sorun yeni başladıysa son günlerde neyin değiştiğine bakalım.'), 'Ne Değişti?')
+        }
+        'SBakim' {
+            $s = [IO.DriveInfo]$env:SystemDrive; , @((Cevir "$($env:SystemDrive) sürücüsünde $([int]($s.AvailableFreeSpace / 1GB)) GB boş yer var (%$([int]($s.AvailableFreeSpace / $s.TotalSize * 100)))."), 'Disk')
+            , @((Cevir 'Programlarının yenisi çıkmış mı, bir bakalım mı?'), 'Güncellemeler')
+            , @((Cevir 'Belleği en çok hangi program kullanıyor, merak ediyor musun?'), 'Bellek')
+        }
+        'SSistem' {
+            , @((Cevir 'Bilgisayar yavaş açılıyorsa, açılışta çalışan programlara bakalım.'), 'Başlangıç')
+            , @((Cevir 'İstemediğin bir programı internete kapatabilirsin.'), 'Güvenlik Duvarı')
+            , @((Cevir 'Bir işlemden pişman olursan yedeği burada bulursun.'), 'Geri Al')
+        }
+    }
+}
+$balonSaati = New-Object Windows.Threading.DispatcherTimer; $balonSaati.Interval = [TimeSpan]::FromSeconds(9)
+$balonSaati.Add_Tick({ if (!$Balon.Child.IsMouseOver) { BalonKapat } })
+function BalonKapat {
+    $balonSaati.Stop(); $Balon.IsOpen = $false
+    if ($script:selam) { SahneBitir; $script:selam = $false; if ($script:oynayan) { SahneBaslat; Canlandir $SahneYeri $Saydamlik 1 250 .2 } }
+}
+$SahneYeri.Add_Click({
+    if (!$script:oynayan) { return }
+    $l = @(Sozler); $s = $l[$script:soz % $l.Count]; $script:soz++
+    SahneBitir; $script:selam = $true; SahneBaslat; Canlandir $SahneYeri $Saydamlik 1 200 .3
+    $BalonYazi.Text = $s[0]; $script:sozMenusu = $s[1]; $BalonDugme.Visibility = if ($s[1]) { 'Visible' } else { 'Collapsed' }
+    $BalonDugme.Content = Cevir $(if ($s[1] -in 'Kötü','Orta') { 'Göster' } else { 'Aç' })
+    $Balon.IsOpen = $true; Canlandir $BalonYazi $Saydamlik 1 300 0; $balonSaati.Stop(); $balonSaati.Start()
+})
+$BalonDugme.Add_Click({ BalonKapat; ($MenuOgeleri | Where-Object Tag -eq $script:sozMenusu | Select-Object -First 1).IsChecked = $true })
+# Balon ayri bir penceredir; ana pencere tasininca ya da arkaya gecince havada kalmasin.
+$w.Add_Deactivated({ BalonKapat }); $w.Add_LocationChanged({ BalonKapat })
 $MenuAlani.Add_SizeChanged({ SahneSec }); $Filtreler.Add_SizeChanged({ SahneSec })
 $w.Add_StateChanged({ NabizAk; Hareket })
 
@@ -1160,10 +1282,13 @@ function GorevCubuguAdi([IntPtr]$h) {
         [void]$yaz.Invoke($depo, [object[]]@($anahtar, $deger))
     }
 }
-$w.Add_SourceInitialized({
+function BaslikRengi {
     $h = (New-Object Windows.Interop.WindowInteropHelper $w).Handle
     $v = [int]!$AcikMi; [void]$dwm::DwmSetWindowAttribute($h, 20, [ref]$v, 4); $v = if ($AcikMi) { 0xEEEBE7 } else { 0x282523 }; [void]$dwm::DwmSetWindowAttribute($h, 35, [ref]$v, 4)
-    try { GorevCubuguAdi $h } catch { }   # yalniz gorunus; olmazsa program yine acilir
+}
+$w.Add_SourceInitialized({
+    BaslikRengi
+    try { GorevCubuguAdi (New-Object Windows.Interop.WindowInteropHelper $w).Handle } catch { }   # yalniz gorunus; olmazsa program yine acilir
 })
 $w.Add_Closing({ param($p, $e) if ($script:onarim -and !(Sor 'Onarım sürüyor' 'Program kapanırsa süren onarım devam eder, sırada bekleyenler çalışmaz.' '' 'Yine de kapat')) { $e.Cancel = $true } else { KonsolBirak } })
 [void]$w.ShowDialog()
