@@ -68,7 +68,7 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
 }
 [xml]$xaml = XamlCevir @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="OSysDoc $Surum beta" Width="1360" Height="820" MinWidth="1080" MinHeight="720" WindowStartupLocation="CenterScreen"
+        Title="OSysDoc $Surum" Width="1360" Height="820" MinWidth="1080" MinHeight="720" WindowStartupLocation="CenterScreen"
         Background="#2B2D30" Foreground="#E8E8E8" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13">
   <Window.Resources>
     <FontFamily x:Key="Simge">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
@@ -170,7 +170,7 @@ function GrupBasligi([string]$Ad, [string]$Simge, [switch]$Altsiz) {
     <Grid.ColumnDefinitions><ColumnDefinition Width="224"/><ColumnDefinition/></Grid.ColumnDefinitions>
     <Border Background="#232528"><DockPanel Margin="14,20,14,16">
       <Image x:Name="Logo" DockPanel.Dock="Top" Width="192" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,0,4" HorizontalAlignment="Center" AutomationProperties.Name="OSysDoc"/>
-      <TextBlock DockPanel.Dock="Top" HorizontalAlignment="Center" Margin="0,0,0,12" FontSize="12" Foreground="#9AA0A7" Text="Sürüm $Surum beta"/>
+      <TextBlock DockPanel.Dock="Top" HorizontalAlignment="Center" Margin="0,0,0,12" FontSize="12" Foreground="#9AA0A7" Text="Sürüm $Surum"/>
       <DockPanel DockPanel.Dock="Bottom"><Button x:Name="DilDugme" Uid="&#xE774;" DockPanel.Dock="Right" Padding="9,9" Margin="6,0,0,0" ToolTip="Dil değişince program yeniden açılır."/><Button x:Name="TemaDugme" DockPanel.Dock="Right" FontFamily="{StaticResource Simge}" FontSize="15" Padding="9,9" Margin="6,0,0,0" AutomationProperties.Name="Tema"/><Button x:Name="Kayitlar" Content="Kayıtlar" Padding="6,9"/></DockPanel>
       <Grid x:Name="MenuAlani">
       <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="-8,-6"><StackPanel x:Name="Filtreler" Margin="8,6" VerticalAlignment="Top">
@@ -937,7 +937,7 @@ function OnarimBitti {
     $z = @{}; foreach ($p in (JsonOku $OnarimDosyasi).PSObject.Properties) { $z[$p.Name] = $p.Value }
     $z[$s.Id] = (Get-Date).ToString('s'); $z | ConvertTo-Json | Set-Content $OnarimDosyasi -Encoding UTF8
     $script:sonOnarilan = $s
-    TaramaBaslat @($s.Id; if ($s.Id -in 'Programlar','Parcalar') { 'Kalinti', 'RegArtik' }; if ($s.Id -in 'ProgGuncel' -and $script:taranan.Contains('Programlar')) { 'Programlar' }; if ($s.Id -ne 'GeriAl' -and $script:taranan.Contains('GeriAl')) { 'GeriAl' }) {
+    TaramaBaslat @($s.Id; if ($s.Id -in 'Programlar','Parcalar') { 'Kalinti', 'RegArtik' }; if ($s.Id -eq 'Proxy') { 'Internet' }; if ($s.Id -in 'ProgGuncel' -and $script:taranan.Contains('Programlar')) { 'Programlar' }; if ($s.Id -ne 'GeriAl' -and $script:taranan.Contains('GeriAl')) { 'GeriAl' }) {
         $o = $script:sonOnarilan
         $suren = @($satirlar | Where-Object { $_.Id -eq $o.Id -and $_.Ad -eq $o.Ad -and $(if ($o.Arac) { $_.Eylem -eq $o.Eylem } else { $_.Derece -ne 'İyi' -or $_.Komut }) })
         $kalan = @($satirlar | Where-Object { $_.Id -eq 'Kalinti' -and $_.Ad -eq "Kalıntı: $($o.Ad)" })
@@ -1098,6 +1098,8 @@ $KapatmaUyarisi = 'Program zorlanmadan kapatılır; kaydedilmemiş işin varsa s
 function SirayaKoy($Satirlar, [string]$EvetYazi) {
     if (HavuzEngeli) { return }
     $l = @($Satirlar | Group-Object { Anahtar $_ } | ForEach-Object { $_.Group[0] })
+    # Sistem korumasi once acilir; yoksa otekiler geri yukleme noktasi olmadan calisir.
+    $l = @($l | Where-Object Id -eq 'GeriYukleme') + @($l | Where-Object Id -ne 'GeriYukleme')
     $m = ($l | Select-Object -First 12 | ForEach-Object { "• $(if ($_.Arac) { "$($_.Eylem): " })$($_.Ad)" }) -join "`n"
     if ($l.Count -gt 12) { $m += "`n… ve $($l.Count - 12) öge daha" }
     $m += "`n`n" + $(if (!($l.Id -ne 'Kopya')) { 'Silmeden önce birebir aynı oldukları bir kez daha denetlenir. Dosyalar Geri Dönüşüm Kutusu''na gider.' } elseif (!($l.Id -ne 'BellekProgram')) { $KapatmaUyarisi } elseif (!($l.Id | Where-Object { $_ -notin $YerIdleri })) { $SilmeUyarisi } elseif ($script:onarim) { 'Süren onarım bitince kendiliğinden başlar.' } else { 'Önce geri yükleme noktası oluşturulur.' })
@@ -1291,5 +1293,9 @@ $w.Add_SourceInitialized({
     try { GorevCubuguAdi (New-Object Windows.Interop.WindowInteropHelper $w).Handle } catch { }   # yalniz gorunus; olmazsa program yine acilir
 })
 $w.Add_Closing({ param($p, $e) if ($script:onarim -and !(Sor 'Onarım sürüyor' 'Program kapanırsa süren onarım devam eder, sırada bekleyenler çalışmaz.' '' 'Yine de kapat')) { $e.Cancel = $true } else { KonsolBirak } })
+# Kucuk ekranda (or. 1920x1080, %150 olcek) pencere calisma alanina sigar; yoksa baslik cubugu ekranin ustunden tasar.
+$alan = [Windows.SystemParameters]::WorkArea
+$w.MinWidth = [Math]::Min($w.MinWidth, $alan.Width); $w.MinHeight = [Math]::Min($w.MinHeight, $alan.Height)
+$w.Width = [Math]::Min($w.Width, $alan.Width); $w.Height = [Math]::Min($w.Height, $alan.Height)
 [void]$w.ShowDialog()
 $saat.Stop()

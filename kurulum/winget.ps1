@@ -17,7 +17,7 @@ Scope: machine
 ElevationRequirement: elevatesSelf
 ProductCode: '{6B0C7C0E-52C8-4E0B-9B57-0C2E6B7A51D4}_is1'
 AppsAndFeaturesEntries:
-- DisplayVersion: $surum beta
+- DisplayVersion: $surum$($ek -replace '-', ' ')
 Installers:
 - Architecture: x64
   InstallerUrl: https://github.com/jack0356/OSysDoc/releases/download/v$surum$ek/$(Split-Path $Dosya -Leaf)

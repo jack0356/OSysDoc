@@ -2,7 +2,7 @@
 
 **OSysDoc** checks Windows, rates what it finds and repairs problems with the button next to them. The interface is available in English, German, French, Spanish, Italian, Portuguese, Russian and Turkish.
 
-> **Beta.** OSysDoc has been tested on one computer and in Windows Sandbox, where most repairs were run on faults made on purpose (see `deneme`). Driver, physical disk, recovery environment and system file (DISM/SFC) repairs have not been proven on a real fault yet. Make a backup before large repairs and report problems under [Issues](../../issues).
+> **What has been tested.** OSysDoc has been tested on one computer and in Windows Sandbox, where most repairs were run on faults made on purpose (see `deneme`). Driver, physical disk, recovery environment and system file (DISM/SFC) repairs have not been proven on a real fault yet. Make a backup before large repairs and report problems under [Issues](../../issues).
 
 *Türkçe açıklama aşağıda.*
 
@@ -30,7 +30,7 @@ Scanning changes nothing. A restore point is requested before the first repair, 
 
 ## Install
 
-Download `OSysDoc-Setup-0.16.0-beta.exe` from [Releases](../../releases) and run it. It needs Windows 11 (x64) and administrator permission.
+Download `OSysDoc-Setup-1.0.0.exe` from [Releases](../../releases) and run it. It needs Windows 11 (x64) and administrator permission.
 
 The setup file is not digitally signed, so Windows SmartScreen may warn you. Choose *More info*, then *Run anyway*, only if you downloaded it from this page.
 
@@ -59,7 +59,7 @@ Releases are **not signed yet**, so Windows may show an "unknown publisher" warn
 From version 0.15.0 on, GitHub also records which source each setup file was built from. This is not a Windows signature and does not remove the warning, but anyone can check it with the [GitHub CLI](https://cli.github.com):
 
 ```powershell
-gh attestation verify OSysDoc-Setup-0.16.0-beta.exe --repo jack0356/OSysDoc
+gh attestation verify OSysDoc-Setup-1.0.0.exe --repo jack0356/OSysDoc
 ```
 
 - Author, reviewer and approver: [jack0356](https://github.com/jack0356)
@@ -87,13 +87,13 @@ Copy `program/Diller/en.txt` to a two-letter name such as `de.txt`, put the lang
 
 Onarımdan sonra program o maddeyi yeniden tarar; düzeldiğini, düzelmediğini (ve sebebini) ya da yeniden başlatma beklediğini söyler.
 
-Bu bir beta sürümüdür: tek bilgisayarda ve Windows Sandbox'ta denendi. Onarımların çoğu Sandbox'ta bilerek yapılan arızalarda çalıştırıldı; sürücü, fiziksel disk, kurtarma ortamı ve sistem dosyası (DISM/SFC) onarımları henüz gerçek arızada kanıtlanmadı. Büyük onarımlardan önce yedek al, sorunları [Issues](../../issues) sayfasına yaz.
+**Neler denendi:** Program tek bilgisayarda ve Windows Sandbox'ta denendi. Onarımların çoğu Sandbox'ta bilerek yapılan arızalarda çalıştırıldı; sürücü, fiziksel disk, kurtarma ortamı ve sistem dosyası (DISM/SFC) onarımları henüz gerçek arızada kanıtlanmadı. Büyük onarımlardan önce yedek al, sorunları [Issues](../../issues) sayfasına yaz.
 
 Tarama hiçbir şeyi değiştirmez. Her onarım, çalıştıracağı komutu önce gösterir.
 
 Program geliştiricisine hiçbir veri göndermez. İnternete bağlantıyı denemek, saati karşılaştırmak, Microsoft'tan sürücü sormak, GitHub'dan son sürüm numarasını okumak ve Güncellemeler menüsünde Windows'un winget aracıyla programlarının yeni sürümlerine bakmak için çıkar. Sürücü ve programlar ancak sen düğmeye basınca iner; OSysDoc kendini güncellemez. Haftalık kontrolü açarsan o da bağlantı, saat ve sürüm için aynı yerlere çıkar. "Sorun Bildir" kişisel bilgileri silinmiş bir metin hazırlar ve önce sana gösterir; GitHub'a sen yapıştırırsın, yazılanları herkes görür.
 
-**Kurulum:** [Releases](../../releases) sayfasından `OSysDoc-Setup-0.16.0-beta.exe` dosyasını indirip çalıştır. Dosya dijital imzalı olmadığı için Windows uyarı gösterebilir.
+**Kurulum:** [Releases](../../releases) sayfasından `OSysDoc-Setup-1.0.0.exe` dosyasını indirip çalıştır. Dosya dijital imzalı olmadığı için Windows uyarı gösterebilir.
 
 **Yapım:** Fikir ve yönlendirme [jack0356](https://github.com/jack0356). Claude Opus 5.6 (Anthropic) ile yazılmıştır.
 

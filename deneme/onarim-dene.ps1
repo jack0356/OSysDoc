@@ -20,13 +20,16 @@ Yaz "Kuruldu: $($kur.Name). Yonetici: $YoneticiMi"
 # ---- YARDIMCILAR
 function Tara([string]$Id) { $script:disk = $null; @(Invoke-Kontrol ($Kontroller | Where-Object Id -eq $Id)) }
 function Ozet($satirlar) { (@($satirlar) | ForEach-Object { "[$($_.Derece)] $($_.Ad): $($_.Bulgu)" }) -join ' / ' }
-# OSysDoc.ps1'deki OnarimBaslat ile ayni yol: Kayitlar'a betik yazilir, ayri powershell penceresinde calisir.
+# OSysDoc.ps1'deki OnarimBaslat ile ayni yol: Kayitlar'a betik yazilir, gizli acilan ayri powershell penceresinde calisir.
+# Ilk satirlar (renk ve bekleme) programin kendi kaynagindan alinir.
+$Renkler = [regex]::Match([IO.File]::ReadAllText("$yer\OSysDoc.ps1"), '(?m)^Write-Host -NoNewline "`\$\(\[char\]27\).*$').Value.Trim().Replace('`$', '$') + "`r`nStart-Sleep -Milliseconds 600"
+if ($Renkler -notmatch 'rgb:') { throw 'OnarimBaslat renk satiri bulunamadi' }
 $script:no = 0
 function Calistir([string]$Id, [string]$Komut, [int]$Dk = 4) {
     $script:no++; $dokum = "$cikis\{0:000}-$Id.txt" -f $script:no; $betik = "$yer\Kayitlar\onarim-$($script:no)-$Id.ps1"
-    [IO.File]::WriteAllText($betik, "`$null = Start-Transcript $(Tirnak $dokum)`r`nWrite-Host $(Tirnak $Komut)`r`n$(OnarimMetni $Komut "$betik.txt")`r`n`$null = Stop-Transcript`r`nexit 0", (New-Object Text.UTF8Encoding $true))
+    [IO.File]::WriteAllText($betik, "$Renkler`r`n`$null = Start-Transcript $(Tirnak $dokum)`r`nWrite-Host $(Tirnak $Komut)`r`n$(OnarimMetni $Komut "$betik.txt")`r`n`$null = Stop-Transcript`r`nexit 0", (New-Object Text.UTF8Encoding $true))
     $arg = "-NoProfile -ExecutionPolicy Bypass -File `"$betik`""
-    try { $s = Start-Process powershell.exe -PassThru -ArgumentList $arg }
+    try { $s = Start-Process powershell.exe -WindowStyle Hidden -PassThru -ArgumentList $arg }
     catch { $s = Start-Process cmd.exe -NoNewWindow -PassThru -ArgumentList "/c start `"OSysDoc`" /wait powershell.exe $arg" }
     $null = $s.Handle
     if (!$s.WaitForExit($Dk * 60000)) { & taskkill.exe /pid $s.Id /t /f | Out-Null; return "ZAMAN ASIMI ($Dk dk)" }

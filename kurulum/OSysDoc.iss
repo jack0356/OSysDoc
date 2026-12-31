@@ -1,6 +1,6 @@
 ; OSysDoc kurulumu. Derlemek icin: derle.ps1
 ; Kayitlar klasoru program klasorunde durur: yalniz yoneticiler yazabilir, kaldirinca yedekler silinmez.
-#define Surum "0.16.0"
+#define Surum "1.0.0"
 ; Program dosyalari: imzali derlemede cikti\program (imzalanmis kopya)
 #ifndef Program
   #define Program "..\program"
@@ -11,7 +11,7 @@
 [Setup]
 AppId={{6B0C7C0E-52C8-4E0B-9B57-0C2E6B7A51D4}
 AppName=OSysDoc
-AppVersion={#Surum} beta
+AppVersion={#Surum}
 AppPublisher=OSysDoc
 AppComments=Operating System Maintenance Doctor
 VersionInfoVersion={#Surum}
@@ -37,7 +37,7 @@ OutputDir=..\cikti
 OutputBaseFilename=OSysDoc-Kurulum-Kisisel
 UsedUserAreasWarning=no
 #else
-OutputBaseFilename=OSysDoc-Setup-{#Surum}-beta
+OutputBaseFilename=OSysDoc-Setup-{#Surum}
 #endif
 #ifdef Imzali
 SignTool=imza
